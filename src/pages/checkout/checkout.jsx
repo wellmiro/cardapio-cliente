@@ -375,6 +375,8 @@ function CheckoutInterno() {
 
     const mapaProgramaticoRef = useRef(false);
     const [cancelandoPix, setCancelandoPix] = useState(false);
+    // Dados do pedido Pix atual (fallback quando o localStorage expira / é limpo)
+    const pedidoPixRef = useRef({ idPedido: null, sessionId: null, slug: null });
 
     const [tipoEntrega, setTipoEntrega] = useState(null);
 
@@ -519,6 +521,12 @@ function CheckoutInterno() {
 
         const slugAtual = localStorage.getItem("slug");
         if (pendente.slug && slugAtual && pendente.slug !== slugAtual) return;
+
+        pedidoPixRef.current = {
+            idPedido: pendente.idPedido || null,
+            sessionId: pendente.sessionId || localStorage.getItem("session_id") || null,
+            slug: pendente.slug || slugAtual || null
+        };
 
         pixConfirmadoRef.current = false;
         envioEmAndamentoRef.current = true;
@@ -1194,7 +1202,12 @@ function CheckoutInterno() {
         }
 
         const slugAtual = localStorage.getItem("slug");
-        const session_id = localStorage.getItem("session_id") || gerarUUID();
+        let session_id = localStorage.getItem("session_id");
+        if (!session_id) {
+            // precisa PERSISTIR: o cancelamento do Pix lê o mesmo session_id do localStorage
+            session_id = gerarUUID();
+            try { localStorage.setItem("session_id", session_id); } catch (e) { /* ignora */ }
+        }
 
         if (!slugAtual) {
             alerta("Erro: Estabelecimento não encontrado.");
@@ -1293,12 +1306,14 @@ function CheckoutInterno() {
 
                 const paymentId = pixRes.data.mp_payment_id;
 
-                const payloadComMpId = { ...payload, mp_payment_id: paymentId };
+                const payloadComMpId = { ...payload, mp_payment_id: paymentId, mp_qr_code: pixRes.data.mp_qr_code };
                 const respostaPedido = await api.post("/pedidos/publico", payloadComMpId);
                 const idPed = respostaPedido.data.id_pedido;
 
                 // O pedido já está no banco com o mp_payment_id (o webhook sempre o encontra).
                 // A notificação é criada pelo servidor quando o Pix for aprovado.
+                pedidoPixRef.current = { idPedido: idPed, sessionId: session_id, slug: slugAtual };
+
                 pixConfirmadoRef.current = false;
 
                 setPixQrCodeBase64(pixRes.data.mp_qr_code_base64);
@@ -1308,6 +1323,7 @@ function CheckoutInterno() {
                 salvarPixPendente({
                     mpPaymentId: paymentId,
                     idPedido: idPed,
+                    sessionId: session_id,
                     slug: slugAtual,
                     qrBase64: pixRes.data.mp_qr_code_base64,
                     copiaECola: pixRes.data.mp_qr_code
@@ -1344,11 +1360,11 @@ function CheckoutInterno() {
     };
 
     // Home do cardápio da loja (mesma rota usada no botão "Voltar ao cardápio")
-    function irParaHome() {
+    function irParaHome(slugFallback = "") {
         if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
-        const slugAtual = (localStorage.getItem("slug") || "").trim();
+        const slugAtual = (localStorage.getItem("slug") || slugFallback || pedidoPixRef.current?.slug || "").trim();
         if (slugAtual) {
-            navigate(`/${slugAtual}`, { replace: true });
+            navigate(`/cardapio_digital/${slugAtual}`, { replace: true });
         } else {
             // sem slug não há rota de loja válida: recarrega na raiz (nunca deixa a tela em branco)
             window.location.href = "/";
@@ -1362,23 +1378,31 @@ function CheckoutInterno() {
         setCancelandoPix(true);
 
         const pendente = lerPixPendente();
-        const slugAtual = (localStorage.getItem("slug") || "").trim();
-        const sessionId = localStorage.getItem("session_id");
-        const idPedido = pendente?.idPedido;
+        const ref = pedidoPixRef.current || {};
+        const slugAtual = (localStorage.getItem("slug") || pendente?.slug || ref.slug || "").trim();
+        const sessionId = localStorage.getItem("session_id") || pendente?.sessionId || ref.sessionId;
+        const idPedido = pendente?.idPedido || ref.idPedido;
 
         if (idPedido && slugAtual && sessionId) {
             try {
-                await api.post("/pedidos/cancelar-cliente", {
-                    id_pedido: idPedido,
-                    slug: slugAtual,
-                    session_id: sessionId
-                });
+                await api.post(
+                    "/pedidos/cancelar-cliente",
+                    { id_pedido: idPedido, slug: slugAtual, session_id: sessionId },
+                    { timeout: 15000 }
+                );
             } catch (err) {
+                console.error(
+                    "Erro ao cancelar Pix:",
+                    "status:", err?.response?.status,
+                    "data:", err?.response?.data,
+                    "code:", err?.code,
+                    "msg:", err?.message
+                );
                 setCancelandoPix(false);
 
                 if (err?.response?.data?.codigo === "PEDIDO_JA_ACEITO") {
                     // O Pix já foi pago e aceito: segue o fluxo normal em vez de cancelar
-                    alerta(err.response.data.error);
+                    alerta(err.response.data.mensagem || err.response.data.error);
                     verificarPix(true);
                     return;
                 }
@@ -1386,16 +1410,19 @@ function CheckoutInterno() {
                 alerta(err?.response?.data?.error || "Não foi possível cancelar agora. Verifique sua conexão e tente de novo.");
                 return;
             }
+        } else {
+            console.warn("Cancelar Pix sem dados completos; limpando e voltando ao cardápio.", { idPedido, slugAtual, temSession: !!sessionId });
         }
 
         limparPixPendente();
+        pedidoPixRef.current = { idPedido: null, sessionId: null, slug: null };
 
         // refs não causam re-render, então podem ser zeradas com segurança
         pixConfirmadoRef.current = true; // impede finalizarPixAprovado de rodar depois do cancelamento
         envioEmAndamentoRef.current = false;
         idempotencyKeyRef.current = null;
 
-        irParaHome();
+        irParaHome(slugAtual);
 
         // esvazia a sacola só depois de sair desta tela
         setTimeout(() => {

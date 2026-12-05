@@ -278,3 +278,46 @@ body.cart-open .barra-sacola-flutuante-wrapper {
     color: #718096;
     font-size: 0.85rem;
 }
+
+/* Lista de horários da semana na tela "Estamos fechados" (estilo Google) */
+.fechado-semana {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(128, 128, 128, 0.25);
+  text-align: left;
+}
+
+.fechado-semana-titulo {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.fechado-semana-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fechado-semana-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 4px;
+  font-size: 0.9rem;
+  opacity: 0.85;
+}
+
+.fechado-semana-item.hoje {
+  font-weight: 700;
+  opacity: 1;
+}
+
+.fechado-semana-item.dia-fechado .fechado-semana-horas {
+  opacity: 0.65;
+}
+
+.fechado-semana-horas {
+  white-space: nowrap;
+}

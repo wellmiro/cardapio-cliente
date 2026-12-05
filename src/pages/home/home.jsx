@@ -7,6 +7,9 @@ import { CartContext } from "../../contexts/cart-context.jsx";
 import api from "../../services/api.js";
 import { gerarUUID } from "../../utils/uuid.js";
 import "./home.css";
+import "./home-horarios.css";
+
+const DIAS_SEMANA = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
 
 function Home() {
   const { id } = useParams();
@@ -19,6 +22,8 @@ function Home() {
 
   const [estaAberto, setEstaAberto] = useState(true);
   const [horarios, setHorarios] = useState({ abertura: "", fechamento: "" });
+  const [horariosSemana, setHorariosSemana] = useState([]);
+  const [diaAtual, setDiaAtual] = useState(null);
 
   // Pegamos showCart para esconder a barra flutuante quando o carrinho abrir
   const { cartItems, totalCart, showCart, setShowCart } = useContext(CartContext);
@@ -37,6 +42,8 @@ function Home() {
       const dadosProdutos = resProdutos.data;
       setEstaAberto(dadosProdutos.esta_aberto);
       setHorarios(dadosProdutos.configuracoes || {});
+      setHorariosSemana(dadosProdutos.horarios_semana || []);
+      setDiaAtual(dadosProdutos.dia_semana_atual ?? null);
 
       const todosProdutos = dadosProdutos.lista_produtos || [];
       const produtosComEstoque = todosProdutos.filter(p => {
@@ -111,19 +118,62 @@ function Home() {
   }
 
   if (!estaAberto) {
+    const ehDiaFechado = (d) => d.fechado === true || Number(d.fechado) === 1;
+
+    // Próxima abertura (a API já pula dias com fechado = 1)
+    const temProximaAbertura = Boolean(horarios.abertura);
+    let rotuloAbertura = "Voltamos às";
+    if (horarios.dias_ate_abrir === 0) rotuloAbertura = "Abrimos hoje às";
+    else if (horarios.dias_ate_abrir === 1) rotuloAbertura = "Abrimos amanhã às";
+    else if (horarios.dias_ate_abrir > 1) rotuloAbertura = `Abrimos ${DIAS_SEMANA[horarios.dia_semana]} às`;
+
+    const semanaOrdenada = [...horariosSemana].sort((a, b) => a.dia_semana - b.dia_semana);
+
     return (
       <div className="fechado-page">
         <div className="fechado-card">
           <div className="fechado-lua">🌙</div>
           <h1>Estamos fechados</h1>
           <p className="fechado-msg">No momento não estamos recebendo pedidos.</p>
-          <div className="fechado-horario-destaque">
-            <span className="fechado-label">Voltamos às</span>
-            <span className="fechado-hora">{fmtHora(horarios.abertura)}</span>
-          </div>
-          <p className="fechado-rodape">
-            Funcionamos das <strong>{fmtHora(horarios.abertura)}</strong> às <strong>{fmtHora(horarios.fechamento)}</strong>
-          </p>
+
+          {temProximaAbertura ? (
+            <div className="fechado-horario-destaque">
+              <span className="fechado-label">{rotuloAbertura}</span>
+              <span className="fechado-hora">{fmtHora(horarios.abertura)}</span>
+            </div>
+          ) : (
+            <p className="fechado-msg">Sem previsão de abertura no momento.</p>
+          )}
+
+          {semanaOrdenada.length > 0 ? (
+            <div className="fechado-semana">
+              <h3 className="fechado-semana-titulo">Horário de funcionamento</h3>
+              <ul className="fechado-semana-lista">
+                {semanaOrdenada.map((d) => {
+                  const fechadoDia = ehDiaFechado(d);
+                  const classes = ["fechado-semana-item"];
+                  if (d.dia_semana === diaAtual) classes.push("hoje");
+                  if (fechadoDia) classes.push("dia-fechado");
+                  return (
+                    <li key={d.dia_semana} className={classes.join(" ")}>
+                      <span className="fechado-semana-dia">{DIAS_SEMANA[d.dia_semana]}</span>
+                      <span className="fechado-semana-horas">
+                        {fechadoDia
+                          ? "Fechado"
+                          : `${fmtHora(d.horario_abertura)} – ${fmtHora(d.horario_fechamento)}`}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : (
+            horarios.abertura && (
+              <p className="fechado-rodape">
+                Funcionamos das <strong>{fmtHora(horarios.abertura)}</strong> às <strong>{fmtHora(horarios.fechamento)}</strong>
+              </p>
+            )
+          )}
         </div>
       </div>
     );

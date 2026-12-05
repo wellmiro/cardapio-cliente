@@ -391,6 +391,10 @@ function CheckoutInterno() {
     const [calculandoFrete, setCalculandoFrete] = useState(false);
     const [freteInfo, setFreteInfo] = useState(null); // { origem, zona, distancia_km }
     const freteReqRef = useRef(0); // ignora respostas antigas se o pino for arrastado várias vezes
+    const [localizandoTexto, setLocalizandoTexto] = useState(false); // buscando o endereço digitado para mover o pino
+    const [avisoEnderecoPino, setAvisoEnderecoPino] = useState("");
+    const geoTextoTimerRef = useRef(null);
+    const geoTextoReqRef = useRef(0);
     const sugestoesReqRef = useRef(0); // ignora sugestões antigas enquanto o cliente digita
 
     const [cep, setCep] = useState("");
@@ -695,6 +699,61 @@ function CheckoutInterno() {
         }
     }
 
+    // Quando o cliente EDITA rua/bairro/cidade/UF na conferência, o pino precisa acompanhar o texto.
+    // Invalida o frete na hora (bloqueia o pedido) e, depois de uma pausa na digitação,
+    // busca as coordenadas do endereço digitado, move o pino e recalcula o frete no servidor.
+    function agendarLocalizarPeloTexto(novo = {}) {
+        const rua = (novo.endereco ?? endereco).trim();
+        const bai = (novo.bairro ?? bairro).trim();
+        const cid = (novo.cidade ?? cidade).trim();
+        const est = (novo.uf ?? uf).trim();
+
+        limparFrete();
+        setAvisoEnderecoPino("");
+
+        if (geoTextoTimerRef.current) clearTimeout(geoTextoTimerRef.current);
+        const reqId = ++geoTextoReqRef.current;
+
+        if (!cid || est.length < 2) {
+            setLocalizandoTexto(false);
+            return;
+        }
+
+        setLocalizandoTexto(true);
+        geoTextoTimerRef.current = setTimeout(async () => {
+            const tentativas = [
+                [rua !== ENDERECO_RURAL_PADRAO ? rua : "", bai, cid, est, "Brasil"],
+                [cid, est, "Brasil"]
+            ];
+
+            let achou = null;
+            try {
+                for (const partes of tentativas) {
+                    const q = partes.filter(Boolean).join(", ");
+                    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`);
+                    const lista = await r.json();
+                    if (reqId !== geoTextoReqRef.current) return; // digitou de novo, descarta
+                    if (Array.isArray(lista) && lista.length > 0) {
+                        achou = { lat: parseFloat(lista[0].lat), lng: parseFloat(lista[0].lon) };
+                        break;
+                    }
+                }
+            } catch (e) {
+                console.error("Erro ao localizar endereço digitado", e);
+            }
+
+            if (reqId !== geoTextoReqRef.current) return;
+            setLocalizandoTexto(false);
+
+            if (achou && Number.isFinite(achou.lat) && Number.isFinite(achou.lng)) {
+                setPosicao([achou.lat, achou.lng]);
+                await calcularFreteBackend(achou.lat, achou.lng); // NÃO refaz o reverse geocode (não sobrescreve o que ele digitou)
+            } else {
+                setAvisoEnderecoPino("Não encontramos esse endereço no mapa. Confira a cidade ou arraste o mapa até o local da entrega.");
+            }
+        }, 900);
+    }
+
     function rolarParaMapa(ref) {
         setTimeout(() => {
             ref.current?.scrollIntoView({
@@ -903,6 +962,10 @@ function CheckoutInterno() {
     }
 
     async function handleMapaManualDrag(lat, lng) {
+        geoTextoReqRef.current += 1; // o pino manda: descarta busca por texto pendente
+        if (geoTextoTimerRef.current) clearTimeout(geoTextoTimerRef.current);
+        setLocalizandoTexto(false);
+        setAvisoEnderecoPino("");
         setMetodoEntrega("mapa");
         await aplicarCoordenadas(lat, lng, "drag");
     }
@@ -1038,6 +1101,16 @@ function CheckoutInterno() {
 
         if (!enderecoConfirmado) {
             alerta("Confirme a localização da entrega.");
+            return false;
+        }
+
+        if (localizandoTexto || calculandoFrete) {
+            alerta("Aguarde um instante, estamos atualizando a taxa de entrega.");
+            return false;
+        }
+
+        if (!freteCalculado || !Number.isFinite(frete) || frete < 0 || !posicao) {
+            alerta("A taxa de entrega precisa ser recalculada. Confira o endereço e o pino no mapa.");
             return false;
         }
 
@@ -1283,6 +1356,10 @@ function CheckoutInterno() {
                 dinheiro: pagamento === "dinheiro" ? Number(dinheiro) : 0,
                 troco: pagamento === "dinheiro" ? Number(dinheiro) - vlTotalFinal : 0,
                 local_consumo: ehRetirada ? "RETIRADA" : "DELIVERY",
+                lat_entrega: (!ehRetirada && posicao) ? posicao[0] : null,
+                lng_entrega: (!ehRetirada && posicao) ? posicao[1] : null,
+                cidade_entrega: ehRetirada ? "" : cidade.trim(),
+                uf_entrega: ehRetirada ? "" : uf.trim(),
                 itens: itensPedido
             };
 
@@ -1296,6 +1373,11 @@ function CheckoutInterno() {
                     id_estabelecimento: idEstabelecimento,
                     transaction_amount: vlTotalFinal,
                     vl_entrega: vlEntrega,
+                    local_consumo: payload.local_consumo,
+                    lat_entrega: payload.lat_entrega,
+                    lng_entrega: payload.lng_entrega,
+                    cidade_entrega: payload.cidade_entrega,
+                    uf_entrega: payload.uf_entrega,
                     description: `Pedido 99Burger - ${nomeFormatado}`,
                     payer: {
                         email: emailCliente,
@@ -1821,6 +1903,12 @@ function CheckoutInterno() {
                             </div>
                         </div>
 
+                        {(localizandoTexto || avisoEnderecoPino) && (
+                            <div className="frete-aviso">
+                                {localizandoTexto ? "Atualizando o pino e a taxa de entrega pelo endereço digitado..." : avisoEnderecoPino}
+                            </div>
+                        )}
+
                         <div className="secao-label espacamento-top">Dados do endereço</div>
 
                         <div className="input-row espacamento-top">
@@ -1828,7 +1916,7 @@ function CheckoutInterno() {
                                 <label>Rua <span className="obrig">*</span></label>
                                 <input
                                     value={endereco}
-                                    onChange={e => setEndereco(e.target.value)}
+                                    onChange={e => { setEndereco(e.target.value); agendarLocalizarPeloTexto({ endereco: e.target.value }); }}
                                     placeholder="Nome da rua"
                                 />
                             </div>
@@ -1857,7 +1945,7 @@ function CheckoutInterno() {
                                 <label>Bairro <span className="obrig">*</span></label>
                                 <input
                                     value={bairro}
-                                    onChange={e => setBairro(e.target.value)}
+                                    onChange={e => { setBairro(e.target.value); agendarLocalizarPeloTexto({ bairro: e.target.value }); }}
                                     placeholder="Bairro"
                                 />
                             </div>
@@ -1866,7 +1954,7 @@ function CheckoutInterno() {
                                 <label>Cidade <span className="obrig">*</span></label>
                                 <input
                                     value={cidade}
-                                    onChange={e => setCidade(e.target.value)}
+                                    onChange={e => { setCidade(e.target.value); agendarLocalizarPeloTexto({ cidade: e.target.value }); }}
                                     placeholder="Cidade"
                                 />
                             </div>
@@ -1875,7 +1963,7 @@ function CheckoutInterno() {
                                 <label>UF <span className="obrig">*</span></label>
                                 <input
                                     value={uf}
-                                    onChange={e => setUf(e.target.value.toUpperCase())}
+                                    onChange={e => { const v = e.target.value.toUpperCase(); setUf(v); agendarLocalizarPeloTexto({ uf: v }); }}
                                     placeholder="SP"
                                     maxLength={2}
                                 />

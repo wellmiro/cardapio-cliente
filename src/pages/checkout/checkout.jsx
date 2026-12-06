@@ -384,6 +384,9 @@ function CheckoutInterno() {
     const [metodoEntrega, setMetodoEntrega] = useState("endereco");
     const [enderecoConfirmado, setEnderecoConfirmado] = useState(false);
 
+    const [pinoConfirmado, setPinoConfirmado] = useState(false);
+
+
     const [posicao, setPosicao] = useState(null);
     const [frete, setFrete] = useState(0);
     // Frete calculado pelo backend (/cardapio_digital/:slug/frete)
@@ -747,10 +750,13 @@ function CheckoutInterno() {
 
             if (achou && Number.isFinite(achou.lat) && Number.isFinite(achou.lng)) {
                 setPosicao([achou.lat, achou.lng]);
+                setPinoConfirmado(true);
                 await calcularFreteBackend(achou.lat, achou.lng); // NÃO refaz o reverse geocode (não sobrescreve o que ele digitou)
             } else {
+                setPinoConfirmado(false);
                 setAvisoEnderecoPino("Não encontramos esse endereço no mapa. Confira a cidade ou arraste o mapa até o local da entrega.");
             }
+
         }, 900);
     }
 
@@ -765,14 +771,31 @@ function CheckoutInterno() {
 
     // preferido: valores vindos da sugestão escolhida (têm prioridade quando existem)
     async function aplicarCoordenadas(lat, lng, origem = "mapa", preferido = {}) {
+        // Bloqueia se o pino ficou exatamente em cima da loja
+        if (configFrete.latOrigem !== null && configFrete.lngOrigem !== null) {
+            const dLat = (lat - configFrete.latOrigem) * 111320;
+            const dLng = (lng - configFrete.lngOrigem) * 111320 * Math.cos(lat * Math.PI / 180);
+            const distLoja = Math.sqrt(dLat * dLat + dLng * dLng);
+            if (distLoja < 25) {
+                setPinoConfirmado(false);
+                setEnderecoConfirmado(false);
+                limparFrete();
+                alerta("O pino ainda está no endereço da loja. Arraste o mapa até o local da sua entrega.");
+                return;
+            }
+        }
+
         setPosicao([lat, lng]);
         setEnderecoConfirmado(true);
+        // Se veio de arrastar o mapa, GPS, link ou sugestão selecionada, considera o pino posicionado;
+        // se veio apenas de CEP (centro da rua/cidade), exige que o cliente confirme no mapa na próxima etapa
+        setPinoConfirmado(origem !== "cep");
 
         // dispara o cálculo do frete no backend sem travar o reverse geocode
         calcularFreteBackend(lat, lng);
 
         try {
-            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
+            const res = await fetch(`https://openstreetmap.org{lat}&lon=${lng}`);
             const data = await res.json();
 
             if (data.address) {
@@ -792,6 +815,7 @@ function CheckoutInterno() {
             rolarParaMapa(mapaPreviewRef);
         }
     }
+
 
     // Fallback silencioso: Nominatim, normalizado para o mesmo formato do backend
     async function buscarSugestoesNominatim(texto) {
@@ -932,9 +956,10 @@ function CheckoutInterno() {
             const geoData = await geo.json();
 
             if (geoData.length > 0) {
-                await aplicarCoordenadas(parseFloat(geoData[0].lat), parseFloat(geoData[0].lon));
+                await aplicarCoordenadas(parseFloat(geoData[0].lat), parseFloat(geoData[0].lon), "cep");
             } else {
                 setEnderecoConfirmado(true);
+                setPinoConfirmado(false);
                 limparFrete();
             }
         } catch {
@@ -1071,9 +1096,9 @@ function CheckoutInterno() {
     }
 
     function continuarEntregaMetodo() {
-        if (!enderecoConfirmado) {
-            alerta("Escolha uma opção válida de entrega antes de continuar.");
-            return;
+        if (!enderecoConfirmado || !pinoConfirmado) {
+            alerta("Arraste o mapa e confirme o ponto exato da entrega antes de continuar.");
+            return false;
         }
 
         if (calculandoFrete) {
@@ -1099,8 +1124,8 @@ function CheckoutInterno() {
             return false;
         }
 
-        if (!enderecoConfirmado) {
-            alerta("Confirme a localização da entrega.");
+        if (!enderecoConfirmado || !pinoConfirmado) {
+            alerta("Marque a caixa confirmando que o pino está no local exato da entrega.");
             return false;
         }
 
@@ -1360,7 +1385,11 @@ function CheckoutInterno() {
                 lng_entrega: (!ehRetirada && posicao) ? posicao[1] : null,
                 cidade_entrega: ehRetirada ? "" : cidade.trim(),
                 uf_entrega: ehRetirada ? "" : uf.trim(),
+                pino_confirmado: ehRetirada ? true : pinoConfirmado,
                 itens: itensPedido
+
+
+                
             };
 
             // FLUXO DO PIX ONLINE (Agora envia slug e id_estabelecimento dinâmicos)
@@ -1881,10 +1910,15 @@ function CheckoutInterno() {
                                 <p>{cidade && uf ? `${cidade}/${uf}` : ""}</p>
                             </div>
                         )}
-
                         <div className="footer-buttons">
                             <button className="btn-back" onClick={navigateBack}>Voltar</button>
-                            <button className="btn-checkout" onClick={continuarEntregaMetodo}>Continuar</button>
+                            <button
+                                className="btn-checkout"
+                                onClick={navigateNext}
+                                disabled={!pinoConfirmado || localizandoTexto || calculandoFrete}
+                            >
+                                Continuar
+                            </button>
                         </div>
                     </div>
                 )}
@@ -1901,7 +1935,17 @@ function CheckoutInterno() {
                             <div className="mapa-container" style={{ position: "relative" }}>
                                 <MapaEntrega posicao={posicao} onSelect={handleMapaManualDrag} programaticoRef={mapaProgramaticoRef} />
                             </div>
+
+                            <label className={`confirmar-pino-box ${pinoConfirmado ? "confirmado" : ""}`}>
+                                <input
+                                    type="checkbox"
+                                    checked={pinoConfirmado}
+                                    onChange={e => setPinoConfirmado(e.target.checked)}
+                                />
+                                <span>Confirmo que o pino está exatamente no local da entrega</span>
+                            </label>
                         </div>
+
 
                         {(localizandoTexto || avisoEnderecoPino) && (
                             <div className="frete-aviso">

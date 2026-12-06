@@ -773,3 +773,84 @@
     opacity: 0.6;
     cursor: not-allowed;
 }
+
+/* ===== BLINDAGEM LOCALIZAÇÃO / EXCEÇÃO ===== */
+.btn-nao-estou-local {
+    width: 100%;
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 2px dashed #d97706;
+    background: #fffbeb;
+    color: #92400e;
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 800;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s;
+}
+
+.btn-nao-estou-local:hover {
+    background: #fef3c7;
+}
+
+.btn-nao-estou-local.ativo {
+    border-style: solid;
+    border-color: #E84F3D;
+    background: #fff3f2;
+    color: #E84F3D;
+}
+
+.alerta-pino-obrigatorio {
+    background: #fff8e1;
+    border: 1.5px solid #ffb300;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #795548;
+    margin-bottom: 10px;
+}
+
+.alerta-pino-ok {
+    background: #e8f5e9;
+    border: 1.5px solid #66bb6a;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #1b5e20;
+    margin-bottom: 10px;
+}
+
+.input-travado {
+    background: #f3f4f6 !important;
+    color: #555 !important;
+    cursor: not-allowed;
+}
+
+.confirmar-pino-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1.5px solid #ffd54f;
+    background: #fffde7;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #5d4037;
+    cursor: pointer;
+}
+.confirmar-pino-box.confirmado {
+    border-color: #81c784;
+    background: #e8f5e9;
+    color: #1b5e20;
+}
+.confirmar-pino-box input {
+    width: 18px;
+    height: 18px;
+    accent-color: #2e7d32;
+}

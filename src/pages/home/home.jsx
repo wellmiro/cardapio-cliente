@@ -7,7 +7,6 @@ import { CartContext } from "../../contexts/cart-context.jsx";
 import api from "../../services/api.js";
 import { gerarUUID } from "../../utils/uuid.js";
 import "./home.css";
-import "./home-horarios.css";
 
 const DIAS_SEMANA = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
 

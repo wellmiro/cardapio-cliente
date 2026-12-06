@@ -1,4 +1,4 @@
-import { useEffect, useState, useContext, useRef, useCallback } from "react";
+import { Component, useEffect, useState, useContext, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../../components/navbar/navbar.jsx";
 import api from "../../services/api.js";
@@ -304,6 +304,45 @@ function ArrastarMapaParaEscolher({ onSelect, programaticoRef }) {
     });
 
     return null;
+}
+
+// Isola qualquer falha do mapa: se o Leaflet quebrar, só o mapa some (com botão para recarregá-lo)
+// e o resto do checkout continua funcionando. Mostra o motivo técnico para facilitar o diagnóstico.
+class MapaErrorBoundary extends Component {
+    constructor(props) {
+        super(props);
+        this.state = { erro: null, tentativa: 0 };
+    }
+
+    static getDerivedStateFromError(erro) {
+        return { erro };
+    }
+
+    componentDidCatch(erro, info) {
+        console.error("[Mapa] erro de renderização", erro, info && info.componentStack);
+    }
+
+    render() {
+        if (this.state.erro) {
+            const msg = String((this.state.erro && this.state.erro.message) || this.state.erro);
+            return (
+                <div className="mapa-erro">
+                    <p><strong>Não foi possível exibir o mapa.</strong></p>
+                    <p>Você pode digitar o endereço ou o CEP e continuar normalmente.</p>
+                    <button
+                        type="button"
+                        className="btn-checkout"
+                        onClick={() => this.setState(s => ({ erro: null, tentativa: s.tentativa + 1 }))}
+                    >
+                        Tentar de novo
+                    </button>
+                    <small className="mapa-erro-detalhe">Detalhe técnico: {msg}</small>
+                </div>
+            );
+        }
+
+        return <div key={this.state.tentativa} style={{ height: "100%", width: "100%" }}>{this.props.children}</div>;
+    }
 }
 
 function MapaEntrega({ posicao, onSelect, programaticoRef }) {
@@ -1990,7 +2029,7 @@ function CheckoutInterno() {
                                     <div className="mapa-carregando">Carregando mapa...</div>
                                 ) : (
                                     <>
-                                        <MapaEntrega posicao={posicao} onSelect={handleMapaManualDrag} programaticoRef={mapaProgramaticoRef} />
+                                        <MapaErrorBoundary><MapaEntrega posicao={posicao} onSelect={handleMapaManualDrag} programaticoRef={mapaProgramaticoRef} /></MapaErrorBoundary>
                                     </>
                                 )}
                             </div>
@@ -2026,7 +2065,7 @@ function CheckoutInterno() {
                             <div className="loc-opcao-titulo">Ajuste o local: arraste o mapa por baixo do pino</div>
 
                             <div className="mapa-container" style={{ position: "relative" }}>
-                                <MapaEntrega posicao={posicao} onSelect={handleMapaManualDrag} programaticoRef={mapaProgramaticoRef} />
+                                <MapaErrorBoundary><MapaEntrega posicao={posicao} onSelect={handleMapaManualDrag} programaticoRef={mapaProgramaticoRef} /></MapaErrorBoundary>
                             </div>
 
                             <label className={`confirmar-pino-box ${pinoConfirmado ? "confirmado" : ""}`}>

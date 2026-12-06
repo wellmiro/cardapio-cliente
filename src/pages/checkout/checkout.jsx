@@ -2444,3 +2444,5 @@ export function Checkout() {
 }
 
 export default Checkout;
+
+// com mudança para arrumar o gps

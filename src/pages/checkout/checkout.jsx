@@ -8,7 +8,7 @@ import AlertModal from "../../components/alert-modal/AlertModal.jsx";
 import ErrorBoundary from "../../components/error-boundary/ErrorBoundary.jsx";
 import { lerPerfilCliente, salvarPerfilCliente } from "../../utils/storage.js";
 
-import { MapContainer, TileLayer, useMap, useMapEvents, LayersControl, LayerGroup } from "react-leaflet";
+import { MapContainer, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 
@@ -46,35 +46,38 @@ const ZOOM_MAXIMO_SATELITE = 17;
 const ZOOM_MAXIMO_MAPA = 19;
 const ENDERECO_RURAL_PADRAO = "Área Rural / Estrada sem nome";
 
-// Camadas do mapa: Mapa de ruas (padrão, com nomes e números) e Satélite (opcional)
-function CamadasMapa() {
-    return (
-        <LayersControl position="topright">
-            <LayersControl.BaseLayer checked name="Mapa">
+// Camadas do mapa: Mapa de ruas (padrão, com nomes e números) e Satélite (opcional).
+// Sem LayersControl/LayerGroup: a troca é feita por um botão React simples (estado "mapa" | "satelite"),
+// e cada camada usa `key` própria para o react-leaflet montar/desmontar sem conflito.
+function CamadasMapa({ camada }) {
+    if (camada === "satelite") {
+        return (
+            <>
                 <TileLayer
-                    attribution="&copy; OpenStreetMap"
-                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    key="satelite-base"
+                    attribution="Tiles &copy; Esri"
+                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
                     maxZoom={ZOOM_MAXIMO_MAPA}
-                    maxNativeZoom={ZOOM_MAXIMO_MAPA}
+                    maxNativeZoom={ZOOM_MAXIMO_SATELITE}
                 />
-            </LayersControl.BaseLayer>
+                <TileLayer
+                    key="satelite-nomes"
+                    url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+                    maxZoom={ZOOM_MAXIMO_MAPA}
+                    maxNativeZoom={ZOOM_MAXIMO_SATELITE}
+                />
+            </>
+        );
+    }
 
-            <LayersControl.BaseLayer name="Satélite">
-                <LayerGroup>
-                    <TileLayer
-                        attribution="Tiles &copy; Esri"
-                        url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-                        maxZoom={ZOOM_MAXIMO_MAPA}
-                        maxNativeZoom={ZOOM_MAXIMO_SATELITE}
-                    />
-                    <TileLayer
-                        url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
-                        maxZoom={ZOOM_MAXIMO_MAPA}
-                        maxNativeZoom={ZOOM_MAXIMO_SATELITE}
-                    />
-                </LayerGroup>
-            </LayersControl.BaseLayer>
-        </LayersControl>
+    return (
+        <TileLayer
+            key="mapa-ruas"
+            attribution="&copy; OpenStreetMap"
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            maxZoom={ZOOM_MAXIMO_MAPA}
+            maxNativeZoom={ZOOM_MAXIMO_MAPA}
+        />
     );
 }
 
@@ -232,20 +235,26 @@ function MapRefresher({ center, programaticoRef }) {
     const jaIniciouRef = useRef(false);
 
     useEffect(() => {
-        if (!center) return undefined;
+        if (!Array.isArray(center) || center.length < 2) return undefined;
 
-        const zoomAtual = jaIniciouRef.current ? Math.min(map.getZoom(), ZOOM_MAXIMO_MAPA) : 17;
-        jaIniciouRef.current = true;
+        const lat = Number(center[0]);
+        const lng = Number(center[1]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return undefined;
 
+        let cancelado = false;
         if (programaticoRef) programaticoRef.current = true;
 
         try {
-            map.setView(center, zoomAtual, { animate: false });
+            const zoomBruto = jaIniciouRef.current ? Number(map.getZoom()) : 17;
+            const zoomAtual = Number.isFinite(zoomBruto) ? Math.min(zoomBruto, ZOOM_MAXIMO_MAPA) : 17;
+            jaIniciouRef.current = true;
+            map.setView([lat, lng], zoomAtual, { animate: false });
         } catch (e) {
             console.error("Erro ao centralizar o mapa", e);
         }
 
         const t1 = setTimeout(() => {
+            if (cancelado) return;
             try { map.invalidateSize(); } catch (e) { /* mapa já foi removido */ }
         }, 300);
         const t2 = setTimeout(() => {
@@ -253,6 +262,7 @@ function MapRefresher({ center, programaticoRef }) {
         }, 600);
 
         return () => {
+            cancelado = true;
             clearTimeout(t1);
             clearTimeout(t2);
         };
@@ -265,7 +275,12 @@ function MapRefresher({ center, programaticoRef }) {
 function CliqueMapa({ onSelect }) {
     useMapEvents({
         click(e) {
-            onSelect(e.latlng.lat, e.latlng.lng);
+            try {
+                const r = onSelect(e.latlng.lat, e.latlng.lng);
+                if (r && typeof r.catch === "function") r.catch(err => console.error("Erro ao selecionar ponto no mapa", err));
+            } catch (err) {
+                console.error("Erro ao selecionar ponto no mapa", err);
+            }
         }
     });
 
@@ -278,8 +293,13 @@ function ArrastarMapaParaEscolher({ onSelect, programaticoRef }) {
     const map = useMapEvents({
         dragend() {
             if (programaticoRef && programaticoRef.current) return;
-            const c = map.getCenter();
-            onSelect(c.lat, c.lng);
+            try {
+                const c = map.getCenter();
+                const r = onSelect(c.lat, c.lng);
+                if (r && typeof r.catch === "function") r.catch(err => console.error("Erro ao arrastar o mapa", err));
+            } catch (err) {
+                console.error("Erro ao arrastar o mapa", err);
+            }
         }
     });
 
@@ -287,6 +307,9 @@ function ArrastarMapaParaEscolher({ onSelect, programaticoRef }) {
 }
 
 function MapaEntrega({ posicao, onSelect, programaticoRef }) {
+    const [camada, setCamada] = useState("mapa");
+    const emSatelite = camada === "satelite";
+
     return (
         <>
             <MapContainer
@@ -297,11 +320,20 @@ function MapaEntrega({ posicao, onSelect, programaticoRef }) {
                 scrollWheelZoom="center"
                 style={{ height: "100%", width: "100%" }}
             >
-                <CamadasMapa />
+                <CamadasMapa camada={camada} />
                 <CliqueMapa onSelect={onSelect} />
                 <ArrastarMapaParaEscolher onSelect={onSelect} programaticoRef={programaticoRef} />
                 <MapRefresher center={posicao} programaticoRef={programaticoRef} />
             </MapContainer>
+
+            <button
+                type="button"
+                className="mapa-btn-camada"
+                onClick={() => setCamada(emSatelite ? "mapa" : "satelite")}
+                aria-label={emSatelite ? "Voltar para o mapa de ruas" : "Ver em satélite"}
+            >
+                {emSatelite ? "🗺️ Mapa" : "🛰️ Satélite"}
+            </button>
 
             <div className="mapa-pino-central" aria-hidden="true">
                 <img src={icon} alt="" draggable="false" />
@@ -405,6 +437,7 @@ function CheckoutInterno() {
     const [locInput, setLocInput] = useState("");
     const [locStatus, setLocStatus] = useState("");
     const [obtendoGps, setObtendoGps] = useState(false);
+    const gpsEmAndamentoRef = useRef(false);
 
     const [enderecoBusca, setEnderecoBusca] = useState("");
     const [sugestoesEndereco, setSugestoesEndereco] = useState([]);
@@ -770,49 +803,94 @@ function CheckoutInterno() {
     }
 
     // preferido: valores vindos da sugestão escolhida (têm prioridade quando existem)
-    async function aplicarCoordenadas(lat, lng, origem = "mapa", preferido = {}) {
-        // Bloqueia se o pino ficou exatamente em cima da loja
-        if (configFrete.latOrigem !== null && configFrete.lngOrigem !== null) {
-            const dLat = (lat - configFrete.latOrigem) * 111320;
-            const dLng = (lng - configFrete.lngOrigem) * 111320 * Math.cos(lat * Math.PI / 180);
-            const distLoja = Math.sqrt(dLat * dLat + dLng * dLng);
-            if (distLoja < 25) {
-                setPinoConfirmado(false);
-                setEnderecoConfirmado(false);
-                limparFrete();
-                alerta("O pino ainda está no endereço da loja. Arraste o mapa até o local da sua entrega.");
-                return;
-            }
+    // Nunca lança exceção: qualquer falha (rede, resposta estranha do Nominatim, mapa) é tratada aqui dentro.
+    async function aplicarCoordenadas(latEntrada, lngEntrada, origem = "mapa", preferido = {}) {
+        const lat = Number(latEntrada);
+        const lng = Number(lngEntrada);
+
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+            console.error("Coordenadas inválidas em aplicarCoordenadas", latEntrada, lngEntrada);
+            alerta("Não foi possível identificar esse local. Digite seu endereço ou CEP, ou arraste o mapa até a sua casa.");
+            return false;
         }
 
-        setPosicao([lat, lng]);
-        setEnderecoConfirmado(true);
-        // Se veio de arrastar o mapa, GPS, link ou sugestão selecionada, considera o pino posicionado;
-        // se veio apenas de CEP (centro da rua/cidade), exige que o cliente confirme no mapa na próxima etapa
-        setPinoConfirmado(origem !== "cep");
-
-        // dispara o cálculo do frete no backend sem travar o reverse geocode
-        calcularFreteBackend(lat, lng);
+        const pref = preferido && typeof preferido === "object" ? preferido : {};
 
         try {
-            const res = await fetch(`https://openstreetmap.org{lat}&lon=${lng}`);
-            const data = await res.json();
-
-            if (data.address) {
-                setEndereco(data.address.road || data.address.pedestrian || preferido.endereco || endereco);
-                setBairro(preferido.bairro || data.address.suburb || data.address.neighbourhood || bairro);
-                setCidade(data.address.city || data.address.town || data.address.village || preferido.cidade || cidade);
-                setUf(estadoParaUf(data.address) || preferido.uf || uf);
+            // Bloqueia se o pino ficou exatamente em cima da loja
+            const latLoja = Number(configFrete?.latOrigem);
+            const lngLoja = Number(configFrete?.lngOrigem);
+            if (configFrete?.latOrigem !== null && configFrete?.lngOrigem !== null
+                && Number.isFinite(latLoja) && Number.isFinite(lngLoja)) {
+                const dLat = (lat - latLoja) * 111320;
+                const dLng = (lng - lngLoja) * 111320 * Math.cos(lat * Math.PI / 180);
+                const distLoja = Math.sqrt(dLat * dLat + dLng * dLng);
+                if (distLoja < 25) {
+                    setPinoConfirmado(false);
+                    setEnderecoConfirmado(false);
+                    limparFrete();
+                    alerta("O pino ainda está no endereço da loja. Arraste o mapa até o local da sua entrega.");
+                    return false;
+                }
             }
+
+            setPosicao([lat, lng]);
+            setEnderecoConfirmado(true);
+            // Se veio de arrastar o mapa, GPS, link ou sugestão selecionada, considera o pino posicionado;
+            // se veio apenas de CEP (centro da rua/cidade), exige que o cliente confirme no mapa na próxima etapa
+            setPinoConfirmado(origem !== "cep");
+
+            // dispara o cálculo do frete no backend sem travar o reverse geocode
+            // (calcularFreteBackend já trata os próprios erros; o catch abaixo é só garantia)
+            Promise.resolve(calcularFreteBackend(lat, lng)).catch(err => console.error("Erro ao calcular frete", err));
+
+            // Reverse geocode (Nominatim). Se falhar, segue com o que já existe na tela.
+            const controle = typeof AbortController !== "undefined" ? new AbortController() : null;
+            const limite = setTimeout(() => { try { controle && controle.abort(); } catch (e) { /* ignora */ } }, 8000);
+
+            try {
+                const res = await fetch(
+                    `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=pt-BR`,
+                    controle ? { signal: controle.signal } : undefined
+                );
+                if (!res.ok) throw new Error(`Nominatim respondeu ${res.status}`);
+
+                const data = await res.json();
+                const addr = data && typeof data === "object" && data.address && typeof data.address === "object"
+                    ? data.address
+                    : null;
+
+                if (addr) {
+                    const txt = (v) => (typeof v === "string" ? v.trim() : "");
+                    const ruaGeo = txt(addr.road) || txt(addr.pedestrian);
+                    const bairroGeo = txt(addr.suburb) || txt(addr.neighbourhood);
+                    const cidadeGeo = txt(addr.city) || txt(addr.town) || txt(addr.village);
+                    let ufGeo = "";
+                    try { ufGeo = estadoParaUf(addr); } catch (e) { ufGeo = ""; }
+
+                    setEndereco(prev => ruaGeo || pref.endereco || prev);
+                    setBairro(prev => pref.bairro || bairroGeo || prev);
+                    setCidade(prev => cidadeGeo || pref.cidade || prev);
+                    setUf(prev => ufGeo || pref.uf || prev);
+                }
+            } catch (e) {
+                console.error("Erro reverse geocode", e);
+            } finally {
+                clearTimeout(limite);
+            }
+
+            // Área rural: o Nominatim muitas vezes não devolve rua. Não deixa travar a validação.
+            setEndereco(prev => (prev && String(prev).trim() ? prev : ENDERECO_RURAL_PADRAO));
+
+            if (origem !== "drag") {
+                rolarParaMapa(mapaPreviewRef);
+            }
+
+            return true;
         } catch (e) {
-            console.error("Erro reverse geocode", e);
-        }
-
-        // Área rural: o Nominatim muitas vezes não devolve rua. Não deixa travar a validação.
-        setEndereco(prev => (prev && prev.trim() ? prev : ENDERECO_RURAL_PADRAO));
-
-        if (origem !== "drag") {
-            rolarParaMapa(mapaPreviewRef);
+            console.error("Erro em aplicarCoordenadas", e);
+            alerta("Não foi possível usar esse local agora. Digite seu endereço ou CEP, ou arraste o mapa até a sua casa.");
+            return false;
         }
     }
 
@@ -996,81 +1074,96 @@ function CheckoutInterno() {
     }
 
     function usarMinhaLocalizacaoGPS() {
-        if (obtendoGps) return;
+        if (obtendoGps || gpsEmAndamentoRef.current) return;
 
         const MSG_MANUAL = "Digite seu endereço ou CEP, ou arraste o mapa até a sua casa.";
 
-        if (typeof navigator === "undefined" || !navigator.geolocation) {
-            alerta("Seu aparelho não permite localização automática. " + MSG_MANUAL);
-            return;
-        }
+        try {
+            if (typeof navigator === "undefined" || !navigator.geolocation) {
+                alerta("Seu aparelho não permite localização automática. " + MSG_MANUAL);
+                return;
+            }
 
-        setObtendoGps(true);
-        let finalizado = false;
+            gpsEmAndamentoRef.current = true;
+            setObtendoGps(true);
+            let finalizado = false;
 
-        // Em alguns aparelhos antigos nenhum callback é chamado: o relógio garante que a tela não trava
-        const vigia = setTimeout(() => {
-            if (finalizado) return;
-            finalizado = true;
-            setObtendoGps(false);
-            alerta("Não conseguimos pegar sua localização a tempo. " + MSG_MANUAL);
-        }, 25000);
+            const liberar = () => {
+                gpsEmAndamentoRef.current = false;
+                setObtendoGps(false);
+            };
 
-        const aoSucesso = async (pos) => {
-            if (finalizado) return;
-            finalizado = true;
-            clearTimeout(vigia);
+            // Em alguns aparelhos antigos nenhum callback é chamado: o relógio garante que a tela não trava
+            const vigia = setTimeout(() => {
+                if (finalizado) return;
+                finalizado = true;
+                liberar();
+                alerta("Não conseguimos pegar sua localização a tempo. " + MSG_MANUAL);
+            }, 25000);
+
+            const aoSucesso = async (pos) => {
+                if (finalizado) return;
+                finalizado = true;
+                clearTimeout(vigia);
+
+                try {
+                    const lat = Number(pos && pos.coords ? pos.coords.latitude : NaN);
+                    const lng = Number(pos && pos.coords ? pos.coords.longitude : NaN);
+
+                    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+                        throw new Error("Coordenadas inválidas");
+                    }
+
+                    setMetodoEntrega("mapa");
+                    setCepStatus("");
+                    setLocStatus("");
+
+                    await aplicarCoordenadas(lat, lng, "gps");
+                } catch (e) {
+                    console.error("Erro ao aplicar GPS", e);
+                    alerta("Não foi possível usar a sua localização agora. " + MSG_MANUAL);
+                } finally {
+                    liberar();
+                }
+            };
+
+            const aoErrar = (err) => {
+                if (finalizado) return;
+                finalizado = true;
+                clearTimeout(vigia);
+                liberar();
+
+                const codigo = err && err.code;
+
+                if (codigo === 1) {
+                    alerta("A permissão de localização foi negada. Libere a localização nas configurações do navegador ou " + MSG_MANUAL.charAt(0).toLowerCase() + MSG_MANUAL.slice(1));
+                } else if (codigo === 2) {
+                    alerta("Não conseguimos detectar sua posição (sinal de GPS ou rede indisponível). " + MSG_MANUAL);
+                } else if (codigo === 3) {
+                    alerta("A localização demorou demais para responder. " + MSG_MANUAL);
+                } else {
+                    alerta("Não foi possível obter o GPS agora. " + MSG_MANUAL);
+                }
+            };
 
             try {
-                const lat = pos && pos.coords ? pos.coords.latitude : NaN;
-                const lng = pos && pos.coords ? pos.coords.longitude : NaN;
-
-                if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-                    throw new Error("Coordenadas inválidas");
-                }
-
-                setMetodoEntrega("mapa");
-                setCepStatus("");
-                setLocStatus("");
-
-                await aplicarCoordenadas(lat, lng, "gps");
+                // enableHighAccuracy: false => usa rede/Wi-Fi e funciona em aparelhos antigos ou sem GPS preciso
+                navigator.geolocation.getCurrentPosition(aoSucesso, aoErrar, {
+                    enableHighAccuracy: false,
+                    timeout: 20000,
+                    maximumAge: 60000
+                });
             } catch (e) {
-                console.error("Erro ao aplicar GPS", e);
-                alerta("Não foi possível usar a sua localização agora. " + MSG_MANUAL);
-            } finally {
-                setObtendoGps(false);
-            }
-        };
-
-        const aoErrar = (err) => {
-            if (finalizado) return;
-            finalizado = true;
-            clearTimeout(vigia);
-            setObtendoGps(false);
-
-            const codigo = err && err.code;
-
-            if (codigo === 1) {
-                alerta("A permissão de localização foi negada. " + MSG_MANUAL);
-            } else if (codigo === 3) {
-                alerta("A localização demorou demais para responder. " + MSG_MANUAL);
-            } else {
+                finalizado = true;
+                clearTimeout(vigia);
+                liberar();
+                console.error("Erro ao chamar geolocation", e);
                 alerta("Não foi possível obter o GPS agora. " + MSG_MANUAL);
             }
-        };
-
-        try {
-            // enableHighAccuracy: false => usa rede/Wi-Fi e funciona em aparelhos antigos ou sem GPS preciso
-            navigator.geolocation.getCurrentPosition(aoSucesso, aoErrar, {
-                enableHighAccuracy: false,
-                timeout: 20000,
-                maximumAge: 60000
-            });
         } catch (e) {
-            finalizado = true;
-            clearTimeout(vigia);
+            gpsEmAndamentoRef.current = false;
             setObtendoGps(false);
-            console.error("Erro ao chamar geolocation", e);
+            console.error("Erro em usarMinhaLocalizacaoGPS", e);
             alerta("Não foi possível obter o GPS agora. " + MSG_MANUAL);
         }
     }

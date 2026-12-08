@@ -165,14 +165,6 @@ function formatarNomeProprio(valor) {
         .join(" ");
 }
 
-function formatarCPF(v) {
-    const nums = String(v).replace(/\D/g, "").slice(0, 11);
-    if (nums.length <= 3) return nums;
-    if (nums.length <= 6) return `${nums.slice(0, 3)}.${nums.slice(3)}`;
-    if (nums.length <= 9) return `${nums.slice(0, 3)}.${nums.slice(3, 6)}.${nums.slice(6)}`;
-    return `${nums.slice(0, 3)}.${nums.slice(3, 6)}.${nums.slice(6, 9)}-${nums.slice(9)}`;
-}
-
 // ===== Pix pendente (sobrevive a reload / aba descartada pelo navegador do celular) =====
 const PIX_PENDENTE_KEY = "pix_pendente";
 const PIX_PENDENTE_TTL_MS = 60 * 60 * 1000; // 1 hora
@@ -437,8 +429,6 @@ function CheckoutInterno() {
     // Nome e telefone ficam salvos (com fallback para navegadores antigos) para o próximo pedido
     const [nome, setNome] = useState(() => lerPerfilCliente().nome);
     const [fone, setFone] = useState(() => lerPerfilCliente().fone);
-    const [email, setEmail] = useState("");
-    const [cpf, setCpf] = useState("");
 
     useEffect(() => {
         salvarPerfilCliente({ nome, fone });
@@ -1538,9 +1528,8 @@ function CheckoutInterno() {
 
             // FLUXO DO PIX ONLINE (Agora envia slug e id_estabelecimento dinâmicos)
             if (pagamento === "pix") {
-                const emailDigitado = (email || "").trim();
-                const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailDigitado);
-                const emailCliente = emailOk ? emailDigitado : `${fone.replace(/\D/g, "") || "cliente"}@cliente99burger.com`;
+                // E-mail e CPF não são pedidos ao cliente: e-mail técnico gerado do celular, sem CPF
+                const emailCliente = `${fone.replace(/\D/g, "") || "cliente"}@cliente99burger.com`;
 
                 const pixRes = await api.post("/pix/gerar", {
                     id_pedido: 0,
@@ -1556,8 +1545,7 @@ function CheckoutInterno() {
                     description: `Pedido 99Burger - ${nomeFormatado}`,
                     payer: {
                         email: emailCliente,
-                        first_name: nomeFormatado,
-                        cpf: cpf.replace(/\D/g, "")
+                        first_name: nomeFormatado
                     }
                 });
 
@@ -1838,26 +1826,6 @@ function CheckoutInterno() {
                                 value={fone}
                                 onChange={e => setFone(e.target.value)}
                                 placeholder="(15) 99999-9999"
-                            />
-                        </div>
-
-                        <div className="input-group espacamento-top">
-                            <label>CPF <span className="opcional">(opcional - para identificação do Pix)</span></label>
-                            <input
-                                value={cpf}
-                                onChange={e => setCpf(formatarCPF(e.target.value))}
-                                placeholder="000.000.000-00"
-                                maxLength={14}
-                            />
-                        </div>
-
-                        <div className="input-group espacamento-top">
-                            <label>E-mail <span className="opcional">(opcional - para comprovante Pix)</span></label>
-                            <input
-                                type="email"
-                                value={email}
-                                onChange={e => setEmail(e.target.value)}
-                                placeholder="exemplo@email.com"
                             />
                         </div>
 

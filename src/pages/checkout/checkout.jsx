@@ -709,6 +709,17 @@ function CheckoutInterno() {
         };
     }, [pixGerado, mpPaymentId, verificarPix]);
 
+    // Mantém o servidor (Render) acordado enquanto o cliente está no checkout
+    useEffect(() => {
+        const ping = () => {
+            if (document.visibilityState === "hidden") return;
+            api.get("/ping", { timeout: 15000 }).catch(() => {});
+        };
+        ping();
+        const t = setInterval(ping, 4 * 60 * 1000);
+        return () => clearInterval(t);
+    }, []);
+
     const alerta = (msg, tipo = "erro") => {
         setMsgAlert(msg);
         setTipoAlert(tipo);
@@ -1494,7 +1505,8 @@ function CheckoutInterno() {
             }
 
             const vlEntrega = ehRetirada ? 0 : frete;
-            const vlTotalFinal = totalCart + vlEntrega;
+            // arredonda em centavos (24.99 + 15 = 39.989999999999995 em JS)
+            const vlTotalFinal = Math.round((Number(totalCart) + Number(vlEntrega)) * 100) / 100;
 
             const payload = {
                 slug: slugAtual,
@@ -1526,7 +1538,9 @@ function CheckoutInterno() {
 
             // FLUXO DO PIX ONLINE (Agora envia slug e id_estabelecimento dinâmicos)
             if (pagamento === "pix") {
-                const emailCliente = email || `${fone.replace(/\D/g, "")}@cliente99burger.com`;
+                const emailDigitado = (email || "").trim();
+                const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailDigitado);
+                const emailCliente = emailOk ? emailDigitado : `${fone.replace(/\D/g, "") || "cliente"}@cliente99burger.com`;
 
                 const pixRes = await api.post("/pix/gerar", {
                     id_pedido: 0,

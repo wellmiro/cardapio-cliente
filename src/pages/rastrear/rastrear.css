@@ -1,0 +1,278 @@
+---
+
+### 3) `src/pages/rastrear/rastrear.css` (arquivo novo completo)
+
+```css
+.rastrear-container {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #f3f4f6;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.rastrear-topo {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 60px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.rastrear-pedido-badge {
+  background: #111827;
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.85rem;
+  padding: 8px 14px;
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.rastrear-loja-nome {
+  background: #fff;
+  color: #1f2937;
+  font-weight: 700;
+  font-size: 0.85rem;
+  padding: 8px 14px;
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rastrear-mapa-wrapper {
+  position: relative;
+  flex: 1;
+  width: 100%;
+}
+
+.rastrear-mapa {
+  width: 100%;
+  height: 100%;
+}
+
+.rastrear-aviso-gps {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 900;
+  background: rgba(17, 24, 39, 0.88);
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Pino animado da motinha */
+.rastrear-pin-moto {
+  background: transparent;
+  border: none;
+}
+
+.pin-moto-bolha {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  background: #E84F3D;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 16px rgba(232, 79, 61, 0.45);
+}
+
+.pin-moto-emoji {
+  font-size: 24px;
+  line-height: 1;
+  z-index: 2;
+}
+
+.pin-moto-pulso {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 3px solid #E84F3D;
+  animation: rastrear-pulso 1.8s ease-out infinite;
+}
+
+@keyframes rastrear-pulso {
+  0% { transform: scale(0.85); opacity: 0.85; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+
+.rastrear-pin-casa {
+  background: transparent;
+  border: none;
+}
+
+.pin-casa-bolha {
+  width: 40px;
+  height: 40px;
+  background: #111827;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+/* Card inferior estilo Uber */
+.rastrear-sheet {
+  position: relative;
+  z-index: 1000;
+  background: #fff;
+  border-radius: 24px 24px 0 0;
+  padding: 12px 20px 26px;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.12);
+}
+
+.rastrear-sheet-handle {
+  width: 40px;
+  height: 4px;
+  background: #d1d5db;
+  border-radius: 999px;
+  margin: 0 auto 14px;
+}
+
+.rastrear-fila-aviso {
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  color: #9a3412;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 10px 12px;
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+
+.rastrear-status-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rastrear-titulo {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #111827;
+}
+
+.rastrear-subtitulo {
+  margin: 4px 0 0;
+  font-size: 0.92rem;
+  color: #4b5563;
+  font-weight: 500;
+}
+
+.rastrear-eta-box {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 16px;
+  padding: 10px 14px;
+  text-align: center;
+  min-width: 82px;
+}
+
+.rastrear-eta-box strong {
+  display: block;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #E84F3D;
+}
+
+.rastrear-eta-box span {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #6b7280;
+}
+
+.rastrear-dica-localizacao {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #f3f4f6;
+  font-size: 0.85rem;
+  color: #4b5563;
+}
+
+.rastrear-dica-localizacao a {
+  color: #E84F3D;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* Tela de carregamento / finalizado / erro */
+.rastrear-estado-tela {
+  min-height: 100vh;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.rastrear-icone-estado {
+  font-size: 4rem;
+  margin-bottom: 12px;
+}
+
+.rastrear-estado-tela h2 {
+  margin: 0 0 8px;
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #111827;
+}
+
+.rastrear-estado-tela p {
+  margin: 0 0 22px;
+  max-width: 360px;
+  color: #4b5563;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.rastrear-btn {
+  display: inline-block;
+  background: #E84F3D;
+  color: #fff;
+  text-decoration: none;
+  border: none;
+  border-radius: 14px;
+  padding: 14px 24px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rastrear-spinner {
+  width: 44px;
+  height: 44px;
+  border: 4px solid rgba(232, 79, 61, 0.2);
+  border-left-color: #E84F3D;
+  border-radius: 50%;
+  animation: rastrear-spin 0.9s linear infinite;
+  margin-bottom: 16px;
+}
+
+@keyframes rastrear-spin {
+  to { transform: rotate(360deg); }
+}

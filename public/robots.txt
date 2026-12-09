@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /whatsapp/
+Disallow: /localizacao/
+
+Sitemap: https://cardapio-cliente.vercel.app/sitemap.xml

@@ -9,6 +9,132 @@ import { gerarUUID } from "../../utils/uuid.js";
 import "./home.css";
 
 const DIAS_SEMANA = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
+const DIAS_SCHEMA = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const SITE_URL = "https://cardapio-cliente.vercel.app";
+
+/* ================= SEO ================= */
+
+// Junta os campos do estabelecimento, venham de onde vierem na resposta da API
+function montarEstabelecimento(dados) {
+  const d = dados || {};
+  return { ...d, ...(d.estabelecimento || {}), ...(d.configuracoes || {}) };
+}
+
+function setMeta(attr, chave, conteudo) {
+  if (!conteudo) return;
+  let el = document.head.querySelector(`meta[${attr}="${chave}"]`);
+  if (!el) {
+    el = document.createElement("meta");
+    el.setAttribute(attr, chave);
+    document.head.appendChild(el);
+  }
+  el.setAttribute("content", conteudo);
+}
+
+function setCanonical(url) {
+  let el = document.head.querySelector('link[rel="canonical"]');
+  if (!el) {
+    el = document.createElement("link");
+    el.setAttribute("rel", "canonical");
+    document.head.appendChild(el);
+  }
+  el.setAttribute("href", url);
+}
+
+function setJsonLd(obj) {
+  let el = document.head.querySelector('script[type="application/ld+json"][data-seo="restaurante"]');
+  if (!el) {
+    el = document.createElement("script");
+    el.setAttribute("type", "application/ld+json");
+    el.setAttribute("data-seo", "restaurante");
+    document.head.appendChild(el);
+  }
+  el.textContent = JSON.stringify(obj);
+}
+
+function hhmm(h) {
+  return h ? String(h).substring(0, 5) : "";
+}
+
+function aplicarSeo(slug, dados, semana) {
+  const est = montarEstabelecimento(dados);
+  const nome = est.nome || est.nome_fantasia || "";
+  if (!nome) return;
+
+  const cidade = est.cidade || "";
+  const estado = est.estado || "";
+  const rua = est.rua || "";
+  const numero = est.numero || "";
+  const logo = est.logo || est.url_logo || "";
+  const abertura = hhmm(est.horario_abertura || est.abertura);
+  const fechamento = hhmm(est.horario_fechamento || est.fechamento);
+
+  const url = `${SITE_URL}/cardapio_digital/${slug}`;
+  const local = cidade && estado ? `${cidade}/${estado}` : cidade || estado;
+
+  const titulo = local
+    ? `${nome} - Cardápio Digital e Delivery em ${local} | Peça Online`
+    : `${nome} - Cardápio Digital e Delivery | Peça Online`;
+
+  const descricao =
+    `Veja o cardápio digital do ${nome}${local ? ` em ${local}` : ""} e faça seu pedido online com entrega.` +
+    (abertura && fechamento ? ` Funcionamos das ${abertura} às ${fechamento}.` : "");
+
+  document.title = titulo;
+  setMeta("name", "description", descricao);
+  setMeta("property", "og:type", "restaurant.restaurant");
+  setMeta("property", "og:title", titulo);
+  setMeta("property", "og:description", descricao);
+  setMeta("property", "og:image", logo);
+  setMeta("property", "og:url", url);
+  setCanonical(url);
+
+  const ld = {
+    "@context": "https://schema.org",
+    "@type": "Restaurant",
+    name: nome,
+    url,
+    hasMenu: url,
+    acceptsReservations: false,
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: [rua, numero].filter(Boolean).join(", "),
+      addressLocality: cidade,
+      addressRegion: estado,
+      addressCountry: "BR"
+    }
+  };
+  if (logo) {
+    ld.image = logo;
+    ld.logo = logo;
+  }
+
+  // Prefere o horário de cada dia da semana; se não houver, usa o horário geral
+  const dias = (semana || []).filter(
+    (d) => !(d.fechado === true || Number(d.fechado) === 1) && d.horario_abertura && d.horario_fechamento
+  );
+  if (dias.length > 0) {
+    ld.openingHoursSpecification = dias.map((d) => ({
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: DIAS_SCHEMA[d.dia_semana],
+      opens: hhmm(d.horario_abertura),
+      closes: hhmm(d.horario_fechamento)
+    }));
+  } else if (abertura && fechamento) {
+    ld.openingHoursSpecification = [
+      {
+        "@type": "OpeningHoursSpecification",
+        dayOfWeek: DIAS_SCHEMA,
+        opens: abertura,
+        closes: fechamento
+      }
+    ];
+  }
+
+  setJsonLd(ld);
+}
+
+/* ================= COMPONENTE ================= */
 
 function Home() {
   const { id } = useParams();
@@ -43,6 +169,13 @@ function Home() {
       setHorarios(dadosProdutos.configuracoes || {});
       setHorariosSemana(dadosProdutos.horarios_semana || []);
       setDiaAtual(dadosProdutos.dia_semana_atual ?? null);
+
+      // SEO dinâmico: título, meta tags, canonical e JSON-LD
+      try {
+        aplicarSeo(id, dadosProdutos, dadosProdutos.horarios_semana);
+      } catch (e) {
+        console.error("Erro ao aplicar SEO", e);
+      }
 
       const todosProdutos = dadosProdutos.lista_produtos || [];
       const produtosComEstoque = todosProdutos.filter(p => {

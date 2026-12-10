@@ -1879,11 +1879,11 @@ function CheckoutInterno() {
                             disabled={obtendoGps}
                         >
                             {obtendoGps ? (
-                                <>
-                                    <span className="spinner"></span> Localizando seu GPS...
-                                </>
+                                <span key="gps-carregando">
+                                    <span className="spinner"></span> <span>Localizando seu GPS...</span>
+                                </span>
                             ) : (
-                                <>📍 Usar minha localização atual (GPS)</>
+                                <span key="gps-parado">📍 Usar minha localização atual (GPS)</span>
                             )}
                         </button>
                         <p className="gps-dica">Ideal para sítios, chácaras ou se você não souber o CEP</p>

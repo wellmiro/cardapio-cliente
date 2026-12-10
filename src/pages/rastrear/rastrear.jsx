@@ -3,8 +3,8 @@ import { useParams, Link } from "react-router-dom";
 import api from "../../services/api.js";
 import "./rastrear.css";
 
-const LEAFLET_CSS = "https://unpkg.com";
-const LEAFLET_JS = "https://unpkg.com";
+const LEAFLET_CSS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+const LEAFLET_JS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
 
 function carregarLeaflet() {
   return new Promise((resolve, reject) => {
@@ -122,14 +122,40 @@ function Rastrear() {
           zoomControl: false,
         }).setView([latInicial, lngInicial], 15);
 
-        L.tileLayer("https://{s}about:sanitized{z}/{x}/{y}{r}.png", {
+        const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
+        // maxNativeZoom: acima disso o Leaflet amplia o bloco em vez de pedir
+        // uma imagem que a Esri pode não ter em cidades menores
+        const opcoesEsri = { maxZoom: 19, maxNativeZoom: 17 };
+
+        const satelite = L.layerGroup([
+          L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, {
+            ...opcoesEsri,
+            attribution: "Imagens &copy; Esri",
+          }),
+          // Nomes das ruas
+          L.tileLayer(`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`, opcoesEsri),
+          // Nomes de cidades e bairros
+          L.tileLayer(`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, opcoesEsri),
+        ]);
+
+        const ruas = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
           attribution: "&copy; OpenStreetMap",
           maxZoom: 19,
-        }).addTo(map);
+        });
+
+        satelite.addTo(map);
 
         L.control.zoom({ position: "topright" }).addTo(map);
+        L.control
+          .layers({ "Satélite": satelite, "Mapa de Ruas": ruas }, null, { position: "topright" })
+          .addTo(map);
 
         mapRef.current = map;
+
+        // Recalcula o tamanho do mapa (evita blocos cinzas em iframe/celular)
+        setTimeout(() => {
+          if (mapRef.current === map) map.invalidateSize();
+        }, 200);
         setMapaPronto(true);
       })
       .catch((e) => {

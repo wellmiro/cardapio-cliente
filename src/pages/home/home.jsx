@@ -206,6 +206,8 @@ function Home() {
   useEffect(() => {
     if (id) {
       localStorage.setItem("slug", id);
+      const brinde = new URLSearchParams(window.location.search).get("brinde");
+      if (brinde) localStorage.setItem(`brinde:${id}`, brinde);
       let sessionId = localStorage.getItem("session_id") || gerarUUID();
       localStorage.setItem("session_id", sessionId);
       carregarDados();

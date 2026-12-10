@@ -324,6 +324,16 @@ function Historico() {
                                                     </div>
                                                 )}
 
+                                                {detalhes.status === "E" && (!!detalhes.endereco_entrega || Number(detalhes.vl_entrega) > 0)
+                                                    && String(detalhes.tipo_entrega || "").toLowerCase() !== "retirada" && (
+                                                    <div className="hist-mapa">
+                                                        <iframe src={`/rastrear/${p.id_pedido}`} title={`Motoboy do pedido ${p.id_pedido} no mapa`} />
+                                                        <a href={`/rastrear/${p.id_pedido}`} target="_blank" rel="noopener noreferrer">
+                                                            Abrir mapa em tela cheia
+                                                        </a>
+                                                    </div>
+                                                )}
+
                                                 {mostrarMotoboy(detalhes) && (
                                                     <a
                                                         className="hist-motoboy"

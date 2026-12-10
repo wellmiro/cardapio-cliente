@@ -392,6 +392,58 @@ function ModalSucesso({ onClose }) {
     );
 }
 
+// Brinde vindo do link do WhatsApp (componente próprio: o cronômetro não re-renderiza o checkout)
+function BrindeResumo({ fone, pagamento }) {
+    const [brinde, setBrinde] = useState(null);
+    const [resta, setResta] = useState(0);
+
+    useEffect(() => {
+        const slug = localStorage.getItem("slug");
+        const token = localStorage.getItem(`brinde:${slug}`);
+        if (!token) return;
+        let ativo = true;
+        api.get(`/cardapio_digital/${slug}/brinde`, { params: { token, fone } })
+            .then(({ data }) => {
+                if (!ativo) return;
+                setBrinde(data);
+                setResta(data.segundos || 0);
+            })
+            .catch(() => { });
+        return () => { ativo = false; };
+    }, [fone]);
+
+    useEffect(() => {
+        if (resta <= 0) return;
+        const t = setTimeout(() => setResta(r => r - 1), 1000);
+        return () => clearTimeout(t);
+    }, [resta]);
+
+    if (!brinde) return null;
+    if (brinde.motivo === "telefone") {
+        return <div className="brinde-box aviso">O brinde vale só para o mesmo WhatsApp que recebeu o link.</div>;
+    }
+    if (!brinde.valido || resta <= 0) return null;
+
+    const relogio = `${Math.floor(resta / 60)}:${String(resta % 60).padStart(2, "0")}`;
+    const faltaPix = brinde.so_pix && pagamento !== "pix";
+
+    return (
+        <div className={`brinde-box ${faltaPix ? "aviso" : ""}`}>
+            <div className="brinde-linha">
+                <span>🍟 1x {brinde.nome}</span>
+                <span>
+                    <s>{brinde.preco.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</s>{" "}
+                    <strong>{faltaPix ? "só no Pix" : "Grátis"}</strong>
+                </span>
+            </div>
+            <small>
+                {faltaPix ? "Volte e escolha Pix para ganhar. " : ""}
+                Finalize em {relogio} para garantir.
+            </small>
+        </div>
+    );
+}
+
 function CheckoutInterno() {
     const { cartItems, totalCart, setCartItems, setTotalCart } = useContext(CartContext);
     const navigate = useNavigate();
@@ -1520,7 +1572,8 @@ function CheckoutInterno() {
                 cidade_entrega: ehRetirada ? "" : cidade.trim(),
                 uf_entrega: ehRetirada ? "" : uf.trim(),
                 pino_confirmado: ehRetirada ? true : pinoConfirmado,
-                itens: itensPedido
+                itens: itensPedido,
+                brinde_token: localStorage.getItem(`brinde:${slugAtual}`) || undefined
 
 
                 
@@ -2293,6 +2346,8 @@ function CheckoutInterno() {
                                         })
                                     )}
                                 </div>
+
+                                <BrindeResumo fone={fone} pagamento={pagamento} />
 
                                 <div className="valores-box">
                                     <div className="valor-linha">

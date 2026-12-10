@@ -65,14 +65,9 @@ function Cart() {
 
             <div className="lista-produtos">
                 {cartItems.map((item) => (
-                    <ProdutoCart 
-                        key={`${item.id}-${item.observacao}`} // Chave mais robusta caso o mesmo produto tenha obs diferentes
-                        id={item.id}
-                        foto={item.foto}
-                        nome={item.nome}
-                        qtd={item.qtd}
-                        preco={item.preco} 
-                        observacao={item.observacao}
+                    <ProdutoCart
+                        key={`${item.id}-${item.observacao}`}
+                        {...item}
                     />
                 ))}
             </div>

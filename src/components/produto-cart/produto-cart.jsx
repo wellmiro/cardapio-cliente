@@ -3,7 +3,7 @@ import { CartContext } from "../../contexts/cart-context";
 import { useContext } from "react";
 
 function ProdutoCart(props) {
-    const { AddItemCart, RemoveItemCart } = useContext(CartContext);
+    const { cartItems, AddItemCart, RemoveItemCart } = useContext(CartContext);
 
     const preco = Number(props.preco ?? props.valor ?? 0);
     const qtd = Number(props.qtd ?? 1);
@@ -14,7 +14,12 @@ function ProdutoCart(props) {
         currency: "BRL"
     }).format(Number(v || 0));
 
+    // Não deixa passar do estoque (somando as linhas do mesmo produto)
+    const noCarrinho = cartItems.filter(i => i.id === idProduto).reduce((a, i) => a + Number(i.qtd || 0), 0);
+    const noLimite = props.estoque !== null && props.estoque !== undefined && noCarrinho >= Number(props.estoque);
+
     function adicionarMaisUm() {
+        if (noLimite) return;
         AddItemCart({
             ...props,
             id: idProduto,
@@ -46,16 +51,6 @@ function ProdutoCart(props) {
                     </div>
                 )}
 
-                {props.adicionais && props.adicionais.length > 0 && (
-                    <div className="produto-cart-obs-exibicao">
-                        <strong>Adicionais:</strong>{" "}
-                        {props.adicionais
-                            .map(item => item.nome_formatado || item.nome_item)
-                            .filter(Boolean)
-                            .join(", ")}
-                    </div>
-                )}
-
                 <div className="footer-produto-cart">
                     <div className="contador-sacola">
                         <button
@@ -70,6 +65,7 @@ function ProdutoCart(props) {
 
                         <button
                             onClick={adicionarMaisUm}
+                            disabled={noLimite}
                             className="footer-produto-btn"
                             type="button"
                         >

@@ -15,7 +15,10 @@ function Navbar(props) {
 
     const handleLogoClick = (e) => {
         e.preventDefault();
-        navigate(-1);
+        // navigate(-1) saía do site quando o cliente vinha do link do WhatsApp
+        const slug = localStorage.getItem("slug");
+        if (slug) navigate(`/cardapio_digital/${slug}`);
+        window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
     return (

@@ -392,24 +392,28 @@ function ModalSucesso({ onClose }) {
     );
 }
 
-// Brinde vindo do link do WhatsApp (componente próprio: o cronômetro não re-renderiza o checkout)
-function BrindeResumo({ fone, pagamento }) {
+// Brinde e progresso de fidelidade (componente próprio: o cronômetro não re-renderiza o checkout)
+function BrindeResumo({ fone, subtotal }) {
     const [brinde, setBrinde] = useState(null);
     const [resta, setResta] = useState(0);
 
     useEffect(() => {
         const slug = localStorage.getItem("slug");
-        const token = localStorage.getItem(`brinde:${slug}`);
-        if (!token) return;
+        const token = localStorage.getItem(`brinde:${slug}`) || undefined;
+        const foneCompleto = String(fone || "").replace(/\D/g, "").length >= 10;
+        if (!slug || (!token && !foneCompleto)) return;
         let ativo = true;
-        api.get(`/cardapio_digital/${slug}/brinde`, { params: { token, fone } })
-            .then(({ data }) => {
-                if (!ativo) return;
-                setBrinde(data);
-                setResta(data.segundos || 0);
-            })
-            .catch(() => { });
-        return () => { ativo = false; };
+        // espera o cliente terminar de digitar o telefone
+        const espera = setTimeout(() => {
+            api.get(`/cardapio_digital/${slug}/brinde`, { params: { token, fone } })
+                .then(({ data }) => {
+                    if (!ativo) return;
+                    setBrinde(data);
+                    setResta(data.segundos || 0);
+                })
+                .catch(() => { });
+        }, 600);
+        return () => { ativo = false; clearTimeout(espera); };
     }, [fone]);
 
     useEffect(() => {
@@ -422,26 +426,36 @@ function BrindeResumo({ fone, pagamento }) {
     if (brinde.motivo === "telefone") {
         return <div className="brinde-box aviso">O brinde vale só para o mesmo WhatsApp que recebeu o link.</div>;
     }
-    if (!brinde.valido || resta <= 0) return null;
 
-    const relogio = `${Math.floor(resta / 60)}:${String(resta % 60).padStart(2, "0")}`;
-    const faltaPix = brinde.so_pix && pagamento !== "pix";
+    const dinheiro = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-    return (
-        <div className={`brinde-box ${faltaPix ? "aviso" : ""}`}>
-            <div className="brinde-linha">
-                <span>🍟 1x {brinde.nome}</span>
-                <span>
-                    <s>{brinde.preco.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</s>{" "}
-                    <strong>{faltaPix ? "só no Pix" : "Grátis"}</strong>
-                </span>
+    if (brinde.valido && resta > 0) {
+        const falta = Math.max(0, Number(brinde.minimo) - Number(subtotal));
+        const liberado = falta < 0.01;
+        const progresso = brinde.minimo > 0 ? Math.min(100, (Number(subtotal) / brinde.minimo) * 100) : 100;
+        const relogio = `${Math.floor(resta / 60)}:${String(resta % 60).padStart(2, "0")}`;
+        return (
+            <div className={`brinde-box ${liberado ? "" : "aviso"}`}>
+                <div className="brinde-linha">
+                    <span>🎁 1x {brinde.nome}</span>
+                    <span><s>{dinheiro(brinde.preco)}</s> <strong>{liberado ? "Grátis" : ""}</strong></span>
+                </div>
+                <div className="brinde-barra"><div style={{ width: `${progresso}%` }} /></div>
+                <small>
+                    {liberado ? "Brinde garantido!" : `Faltam ${dinheiro(falta)} para ganhar.`} Finalize em {relogio}.
+                </small>
             </div>
-            <small>
-                {faltaPix ? "Volte e escolha Pix para ganhar. " : ""}
-                Finalize em {relogio} para garantir.
-            </small>
-        </div>
-    );
+        );
+    }
+
+    if (brinde.faltam > 0) {
+        return (
+            <div className="brinde-box">
+                <small>🎁 Faltam {brinde.faltam} pedido(s) pelo Cardápio Digital para o seu próximo presente surpresa!</small>
+            </div>
+        );
+    }
+    return null;
 }
 
 function CheckoutInterno() {
@@ -2347,7 +2361,7 @@ function CheckoutInterno() {
                                     )}
                                 </div>
 
-                                <BrindeResumo fone={fone} pagamento={pagamento} />
+                                <BrindeResumo fone={fone} subtotal={totalCart} />
 
                                 <div className="valores-box">
                                     <div className="valor-linha">

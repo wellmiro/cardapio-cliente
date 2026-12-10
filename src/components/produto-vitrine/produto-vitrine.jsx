@@ -11,17 +11,19 @@ function ProdutoVitrine(props) {
     const [opcoes, setOpcoes] = useState([]);
     const [selecionados, setSelecionados] = useState({});
     const [carregando, setCarregando] = useState(false);
+    const [erroOpcoes, setErroOpcoes] = useState(false);
 
     const { cartItems, AddItemCart, setShowCart } = useContext(CartContext);
 
-    const itemNoCarrinho = cartItems.find(item => item.id === props.id_produto);
-    const qtdExibir = itemNoCarrinho ? itemNoCarrinho.qtd : 0;
+    // Soma todas as linhas do mesmo produto (observações diferentes viram linhas diferentes)
+    const qtdExibir = cartItems.filter(item => item.id === props.id_produto)
+        .reduce((acc, item) => acc + Number(item.qtd || 0), 0);
     const fotoProduto = props.foto || "https://placehold.co/300x300?text=Sem+Foto";
     const formatar = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 
     // Lógica de estoque
     const temControleEstoque = props.estoque !== null && props.estoque !== undefined;
-    const estoqueDisponivel = temControleEstoque ? Number(props.estoque) : null;
+    const estoqueDisponivel = temControleEstoque ? Math.max(0, Number(props.estoque) - qtdExibir) : null;
     const atingiuLimiteEstoque = temControleEstoque && qtd >= estoqueDisponivel;
 
     // Efeito 1: Busca opções - ignorando o aviso de dependência pois 'qtd' não é usado aqui
@@ -29,10 +31,11 @@ function ProdutoVitrine(props) {
     useEffect(() => {
         if (!aberto) return;
         setCarregando(true);
+        setErroOpcoes(false);
         fetch(`${API}/opcoes_digital/${props.id_produto}`)
-            .then(r => r.json())
+            .then(r => { if (!r.ok) throw new Error("opcoes"); return r.json(); })
             .then(d => setOpcoes(Array.isArray(d) ? d : []))
-            .catch(() => setOpcoes([]))
+            .catch(() => { setOpcoes([]); setErroOpcoes(true); })
             .finally(() => setCarregando(false));
     }, [aberto, props.id_produto]);
 
@@ -88,6 +91,12 @@ function ProdutoVitrine(props) {
     const totalFinal = (props.preco + totalAdicionais) * qtd;
 
     const handleAdicionarModal = async () => {
+        // Sem as opções carregadas não dá para validar os obrigatórios
+        if (erroOpcoes) {
+            alert("Não foi possível carregar as opções deste produto. Feche e abra novamente.");
+            return;
+        }
+
         // Regra dos grupos obrigatórios (mesma do app Delphi)
         for (const opt of opcoes) {
             if (!ehObrigatorio(opt)) continue;
@@ -116,11 +125,15 @@ function ProdutoVitrine(props) {
             const res = await fetch(`${API}/produtos/estoque/${props.id_produto}`);
             const dadosEstoque = await res.json();
             
-            if (dadosEstoque.qtd < qtd) {
-                alert(`Ops! O estoque mudou enquanto você escolhia. Só temos ${dadosEstoque.qtd} unidade(s) disponível(is).`);
-                setAberto(false);
-                setQtd(1);
-                return;
+            // qtd nula = produto sem controle de estoque
+            if (dadosEstoque.qtd !== null && dadosEstoque.qtd !== undefined) {
+                const livre = Math.max(0, Number(dadosEstoque.qtd) - qtdExibir);
+                if (livre < qtd) {
+                    alert(`Ops! Só temos mais ${livre} unidade(s) disponível(is).`);
+                    setAberto(false);
+                    setQtd(1);
+                    return;
+                }
             }
 
             const todos = Object.values(selecionados);
@@ -141,6 +154,7 @@ function ProdutoVitrine(props) {
                 valor: Number(props.preco) + Number(totalAdicionais),
                 foto: fotoProduto,
                 qtd: Number(qtd),
+                estoque: temControleEstoque ? Number(props.estoque) : null,
                 observacao: obsFinal,
                 obs_cliente: obs.trim(),
                 removidos: todos.filter(i => i.qtd_item === -1).map(i => i.nome_item),
@@ -257,12 +271,12 @@ function ProdutoVitrine(props) {
                                 </div>
                                 {atingiuLimiteEstoque && (
                                     <p className="aviso-estoque" style={{ color: "#c0392b", fontSize: 13, margin: "4px 0 0" }}>
-                                        {estoqueDisponivel === 1
+                                        {estoqueDisponivel === 0 ? "Todo o estoque já está na sua sacola" : estoqueDisponivel === 1
                                             ? "Só temos 1 em estoque"
                                             : `Só temos ${estoqueDisponivel} em estoque`}
                                     </p>
                                 )}
-                                <button className="btn-enviar-carrinho" onClick={handleAdicionarModal} disabled={carregando}>
+                                <button className="btn-enviar-carrinho" onClick={handleAdicionarModal} disabled={carregando || estoqueDisponivel === 0}>
                                     {carregando ? "Validando..." : `ADICIONAR • ${formatar(totalFinal)}`}
                                 </button>
                             </div>

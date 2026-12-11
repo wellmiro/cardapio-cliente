@@ -915,3 +915,62 @@
 .oferta-btn { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: #c2410c; color: #fff; font-weight: 700; cursor: pointer; }
 .oferta-btn:disabled { opacity: 0.6; cursor: default; }
 .oferta-btn:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+
+/* ===== ENDEREÇOS SALVOS ===== */
+.end-salvos-titulo { margin: 0 0 12px; font-size: 1rem; font-weight: 800; color: #222; }
+.end-card { margin-bottom: 10px; border: 2px solid #e8e8e8; border-radius: 14px; background: #fff; overflow: hidden; }
+.end-card.ativo { border-color: #E84F3D; background: #fff8f7; }
+.end-card-btn {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    min-height: 60px;
+    padding: 12px 14px;
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    text-align: left;
+    color: #222;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.end-card-btn strong { font-size: 0.95rem; }
+.end-card-btn span { font-size: 0.82rem; color: #666; }
+.end-card-confirmar { padding: 0 14px 14px; }
+.end-card-confirmar label { display: block; margin-bottom: 6px; font-size: 0.82rem; font-weight: 700; color: #555; }
+.end-card-confirmar div { display: flex; gap: 8px; }
+.end-card-confirmar input {
+    flex: 1;
+    min-width: 0;
+    padding: 11px 12px;
+    border: 1.5px solid #ddd;
+    border-radius: 10px;
+    font-size: 16px; /* evita zoom automático no iPhone */
+}
+.end-card-confirmar div button {
+    padding: 11px 18px;
+    border: 0;
+    border-radius: 10px;
+    background: #E84F3D;
+    color: #fff;
+    font-family: inherit;
+    font-weight: 800;
+    cursor: pointer;
+}
+.end-novo-btn {
+    width: 100%;
+    margin: 2px 0 12px;
+    padding: 13px;
+    border: 2px dashed #E84F3D;
+    border-radius: 12px;
+    background: #fff;
+    color: #c73a2a;
+    font-family: inherit;
+    font-weight: 800;
+    cursor: pointer;
+}
+.end-card-btn:focus-visible, .end-novo-btn:focus-visible, .end-card-confirmar button:focus-visible {
+    outline: 3px solid #1d4ed8;
+    outline-offset: -3px;
+}

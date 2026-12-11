@@ -541,6 +541,72 @@ function OfertaSacola({ idEstabelecimento, nome, fone, cartItems, subtotal, disa
     );
 }
 
+// Endereços salvos: cartões no topo da etapa de entrega
+function EnderecosSalvos({ lista, selecionado, onSelecionar, onLiberar, onNovo }) {
+    const [aberto, setAberto] = useState(null); // cartão protegido aguardando o número
+    const [numeroConf, setNumeroConf] = useState("");
+    const [erro, setErro] = useState("");
+    const [conferindo, setConferindo] = useState(false);
+
+    async function conferir(id) {
+        if (conferindo || !numeroConf.trim()) return;
+        setConferindo(true);
+        setErro("");
+        const msg = await onLiberar(id, numeroConf);
+        setConferindo(false);
+        if (msg) setErro(msg);
+    }
+
+    return (
+        <section className="end-salvos" aria-label="Seus endereços salvos">
+            <h4 className="end-salvos-titulo">📍 Seus endereços salvos</h4>
+
+            {lista.map(item => (
+                <div key={item.id_endereco} className={`end-card ${selecionado === item.id_endereco ? "ativo" : ""}`}>
+                    <button
+                        type="button"
+                        className="end-card-btn"
+                        onClick={() => {
+                            if (!item.protegido) return onSelecionar(item);
+                            setAberto(item.id_endereco);
+                            setNumeroConf("");
+                            setErro("");
+                        }}
+                    >
+                        <strong>{item.endereco || "Local marcado no mapa"}{!item.protegido && item.numero ? `, ${item.numero}` : ""}</strong>
+                        <span>{[item.bairro, item.cidade && `${item.cidade}/${item.uf}`].filter(Boolean).join(" - ")}</span>
+                        {item.referencia && <span>Ref: {item.referencia}</span>}
+                    </button>
+
+                    {item.protegido && aberto === item.id_endereco && (
+                        <div className="end-card-confirmar">
+                            <label htmlFor={`end-num-${item.id_endereco}`}>Para sua segurança, digite o número da casa</label>
+                            <div>
+                                <input
+                                    id={`end-num-${item.id_endereco}`}
+                                    inputMode="numeric"
+                                    value={numeroConf}
+                                    onChange={e => setNumeroConf(e.target.value)}
+                                    onKeyDown={e => { if (e.key === "Enter") conferir(item.id_endereco); }}
+                                    autoFocus
+                                />
+                                <button type="button" onClick={() => conferir(item.id_endereco)} disabled={conferindo}>
+                                    {conferindo ? "Conferindo..." : "Usar"}
+                                </button>
+                            </div>
+                            {erro && <p className="campo-dica-erro" role="alert">{erro}</p>}
+                        </div>
+                    )}
+                </div>
+            ))}
+
+            <button type="button" className="end-novo-btn" onClick={onNovo}>
+                Usar outro endereço / novo local
+            </button>
+        </section>
+    );
+}
+
 function CheckoutInterno() {
     const { cartItems, totalCart, setCartItems, setTotalCart, AddItemCart } = useContext(CartContext);
     const navigate = useNavigate();
@@ -999,6 +1065,132 @@ function CheckoutInterno() {
         }, 150);
     }
 
+    // ===== Endereços salvos =====
+    const [enderecosSalvos, setEnderecosSalvos] = useState([]);
+    const [enderecoSalvoId, setEnderecoSalvoId] = useState(null);
+    const [usandoNovoEndereco, setUsandoNovoEndereco] = useState(false);
+    const [buscandoSalvos, setBuscandoSalvos] = useState(false);
+    const enderecoSalvoRef = useRef(null); // id em uso (leitura síncrona)
+    const salvosFoneRef = useRef("");      // telefone da última consulta bem-sucedida
+    const confirmadoRef = useRef(false);
+    confirmadoRef.current = enderecoConfirmado;
+
+    function limparCamposEndereco() {
+        enderecoSalvoRef.current = null;
+        setEnderecoSalvoId(null);
+        enderecoDigitadoRef.current = false;
+        pinoAjustadoRef.current = false;
+        setEndereco(""); setNumero(""); setComplemento(""); setBairro("");
+        setCidade(""); setUf(""); setReferencia(""); setEnderecoBusca("");
+        setEnderecoConfirmado(false);
+        setPinoConfirmado(false);
+        setEntregaEtapa("metodo");
+        limparFrete();
+        const { latOrigem, lngOrigem } = configFrete;
+        setPosicao(latOrigem !== null && lngOrigem !== null ? [latOrigem, lngOrigem] : null);
+    }
+
+    useEffect(() => {
+        if (step !== 2 || tipoEntrega !== "entrega") return;
+
+        const digitos = fone.replace(/\D/g, "");
+        const slugAtual = localStorage.getItem("slug");
+        if (!slugAtual || digitos === salvosFoneRef.current) return;
+
+        // trocou o telefone (aparelho compartilhado): não deixa o endereço do anterior na tela
+        if (enderecoSalvoRef.current) limparCamposEndereco();
+        setEnderecosSalvos([]);
+        // quem já tinha marcado um local continua nele
+        setUsandoNovoEndereco(confirmadoRef.current);
+
+        if (digitos.length < 10) return;
+
+        let ativo = true;
+        setBuscandoSalvos(true);
+        api.get(`/cardapio_digital/${slugAtual}/enderecos-cliente`, {
+            params: { fone: digitos, session_id: localStorage.getItem("session_id") || undefined },
+            timeout: 10000
+        })
+            .then(({ data }) => {
+                if (!ativo) return;
+                salvosFoneRef.current = digitos;
+                setEnderecosSalvos(Array.isArray(data) ? data : []);
+            })
+            .catch(err => console.error("Erro ao buscar endereços salvos", err?.response?.data || err))
+            .finally(() => { if (ativo) setBuscandoSalvos(false); });
+
+        return () => { ativo = false; setBuscandoSalvos(false); };
+    }, [step, tipoEntrega, fone]);
+
+    // Endereços importados do histórico podem vir sem cidade/UF: completa pelo pino
+    async function completarPeloPino(lat, lng, id) {
+        try {
+            const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=pt-BR`);
+            const addr = (await r.json())?.address;
+            if (!addr || enderecoSalvoRef.current !== id) return;
+            setBairro(prev => prev || addr.suburb || addr.neighbourhood || "");
+            setCidade(prev => prev || addr.city || addr.town || addr.village || "");
+            setUf(prev => prev || estadoParaUf(addr));
+        } catch (e) {
+            console.error("Erro ao completar o endereço salvo", e);
+        }
+    }
+
+    function usarEnderecoSalvo(item) {
+        const lat = Number(item.latitude);
+        const lng = Number(item.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+        cancelarBuscaPorTexto();
+        enderecoSalvoRef.current = item.id_endereco;
+        setEnderecoSalvoId(item.id_endereco);
+        // o pino salvo manda: editar o texto não tira o pino do lugar, e ajustar o pino não apaga o texto
+        enderecoDigitadoRef.current = true;
+        pinoAjustadoRef.current = true;
+
+        setEndereco(item.endereco || ENDERECO_RURAL_PADRAO);
+        setNumero(item.numero || "");
+        setComplemento("");
+        setBairro(item.bairro || "");
+        setCidade(item.cidade || "");
+        setUf(item.uf || "");
+        setReferencia(item.referencia || "");
+        setPosicao([lat, lng]);
+        setMetodoEntrega("mapa");
+        setEnderecoConfirmado(true);
+        setPinoConfirmado(true);
+        setEntregaEtapa("detalhes");
+        calcularFreteBackend(lat, lng); // frete sempre calculado no servidor
+
+        if (!item.cidade || !item.uf) completarPeloPino(lat, lng, item.id_endereco);
+        rolarParaMapa(mapaDetalhesRef);
+    }
+
+    // Devolve a mensagem de erro, ou "" quando liberou
+    async function liberarEnderecoSalvo(id, numeroDigitado) {
+        try {
+            const slugAtual = localStorage.getItem("slug");
+            const { data } = await api.post(`/cardapio_digital/${slugAtual}/enderecos-cliente/liberar`, {
+                fone: fone.replace(/\D/g, ""),
+                id_endereco: id,
+                numero: numeroDigitado
+            });
+            setEnderecosSalvos(lista => lista.map(e => (e.id_endereco === id ? data : e)));
+            usarEnderecoSalvo(data);
+            return "";
+        } catch (err) {
+            return err?.response?.data?.error || "Não foi possível confirmar agora. Tente de novo.";
+        }
+    }
+
+    function usarOutroEndereco() {
+        limparCamposEndereco();
+        setMetodoEntrega("endereco");
+        setUsandoNovoEndereco(true);
+    }
+
+    const mostrarSalvos = enderecosSalvos.length > 0 && !usandoNovoEndereco;
+
     // preferido: valores vindos da sugestão escolhida (têm prioridade quando existem)
     // Nunca lança exceção: qualquer falha (rede, resposta estranha do Nominatim, mapa) é tratada aqui dentro.
     async function aplicarCoordenadas(latEntrada, lngEntrada, origem = "mapa", preferido = {}) {
@@ -1029,6 +1221,13 @@ function CheckoutInterno() {
                     alerta("O pino ainda está no endereço da loja. Arraste o mapa até o local da sua entrega.");
                     return false;
                 }
+            }
+
+            // GPS, busca, CEP ou link: é outro lugar, não herda os dados do endereço salvo
+            if (origem !== "drag" && origem !== "confirmar" && enderecoSalvoRef.current) {
+                enderecoSalvoRef.current = null;
+                setEnderecoSalvoId(null);
+                setNumero(""); setComplemento(""); setReferencia("");
             }
 
             setPosicao([lat, lng]);
@@ -1759,6 +1958,8 @@ function CheckoutInterno() {
                 cidade_entrega: ehRetirada ? "" : cidade.trim(),
                 uf_entrega: ehRetirada ? "" : uf.trim(),
                 pino_confirmado: ehRetirada ? true : pinoConfirmado,
+                // campos separados para salvar o endereço do cliente
+                endereco_dados: ehRetirada ? undefined : { endereco, numero, bairro, cidade, uf, referencia },
                 itens: itensPedido,
                 brinde_token: localStorage.getItem(`brinde:${slugAtual}`) || undefined
 
@@ -2112,6 +2313,29 @@ function CheckoutInterno() {
                     <div className="box-checkout">
                         <h3 className="box-title">Entrega</h3>
 
+                        {buscandoSalvos && <p className="gps-dica" role="status">Procurando seus endereços salvos...</p>}
+
+                        {mostrarSalvos ? (
+                            <>
+                                <EnderecosSalvos
+                                    lista={enderecosSalvos}
+                                    selecionado={enderecoSalvoId}
+                                    onSelecionar={usarEnderecoSalvo}
+                                    onLiberar={liberarEnderecoSalvo}
+                                    onNovo={usarOutroEndereco}
+                                />
+                                <div className="footer-buttons">
+                                    <button className="btn-back" onClick={navigateBack}>Voltar</button>
+                                </div>
+                            </>
+                        ) : (
+                        <>
+                        {enderecosSalvos.length > 0 && (
+                            <button type="button" className="end-novo-btn" onClick={() => setUsandoNovoEndereco(false)}>
+                                📍 Ver meus endereços salvos
+                            </button>
+                        )}
+
                         {renderFreteBadge()}
 
                         <button
@@ -2272,6 +2496,8 @@ function CheckoutInterno() {
                                 Continuar
                             </button>
                         </div>
+                        </>
+                        )}
                     </div>
                 )}
 

@@ -716,7 +716,7 @@ function CheckoutInterno() {
     const pixConfirmadoRef = useRef(false);
 
     const mapaPreviewRef = useRef(null);
-    const mapaDetalhesRef = useRef(null);
+    const detalhesRef = useRef(null);
 
     // Entregador (motoboy) online — exibido na revisão do pedido de entrega
     const [motoboy, setMotoboy] = useState(null); // { primeiro_nome, telefone }
@@ -1056,11 +1056,11 @@ function CheckoutInterno() {
         }, 900);
     }
 
-    function rolarParaMapa(ref) {
+    function rolarParaMapa(ref, block = "center") {
         setTimeout(() => {
             ref.current?.scrollIntoView({
                 behavior: "smooth",
-                block: "center"
+                block
             });
         }, 150);
     }
@@ -1109,7 +1109,7 @@ function CheckoutInterno() {
         setBuscandoSalvos(true);
         api.get(`/cardapio_digital/${slugAtual}/enderecos-cliente`, {
             params: { fone: digitos, session_id: localStorage.getItem("session_id") || undefined },
-            timeout: 10000
+            timeout: 55000
         })
             .then(({ data }) => {
                 if (!ativo) return;
@@ -1163,7 +1163,7 @@ function CheckoutInterno() {
         calcularFreteBackend(lat, lng); // frete sempre calculado no servidor
 
         if (!item.cidade || !item.uf) completarPeloPino(lat, lng, item.id_endereco);
-        rolarParaMapa(mapaDetalhesRef);
+        rolarParaMapa(detalhesRef, "start");
     }
 
     // Devolve a mensagem de erro, ou "" quando liberou
@@ -1675,7 +1675,7 @@ function CheckoutInterno() {
         }
 
         setEntregaEtapa("detalhes");
-        rolarParaMapa(mapaDetalhesRef);
+        rolarParaMapa(detalhesRef, "start");
     }
 
     function validarStep2() {
@@ -1688,7 +1688,7 @@ function CheckoutInterno() {
 
         if (!enderecoConfirmado || !pinoConfirmado) {
             alerta(MSG_CONFIRMAR_PINO);
-            rolarParaMapa(mapaDetalhesRef);
+            rolarParaMapa(detalhesRef, "start");
             return false;
         }
 
@@ -1724,11 +1724,6 @@ function CheckoutInterno() {
 
         if (!uf.trim()) {
             alerta("Informe o estado.");
-            return false;
-        }
-
-        if (!referencia.trim()) {
-            alerta("Informe um ponto de referência para o entregador.");
             return false;
         }
 
@@ -2502,16 +2497,20 @@ function CheckoutInterno() {
                 )}
 
                 {step === 2 && tipoEntrega === "entrega" && entregaEtapa === "detalhes" && (
-                    <div className="box-checkout">
+                    <div className="box-checkout" ref={detalhesRef}>
                         <h3 className="box-title">Conferir entrega</h3>
 
                         {renderFreteBadge()}
 
-                        <div className="loc-opcao" ref={mapaDetalhesRef}>
-                            <div className="loc-opcao-titulo">Confira o pino. Para ajustar, arraste o mapa</div>
-
-                            <MapaErrorBoundary confirmado={pinoConfirmado} onConfirmarSemMapa={confirmarSemMapa}><MapaEntrega posicao={posicao} onSelect={handleMapaManualDrag} onConfirmar={confirmarPino} confirmado={pinoConfirmado} /></MapaErrorBoundary>
-                        </div>
+                        {!freteCalculado && !calculandoFrete && !localizandoTexto && (
+                            <button
+                                type="button"
+                                className="end-novo-btn"
+                                onClick={() => { setUsandoNovoEndereco(true); setEntregaEtapa("metodo"); }}
+                            >
+                                📍 Ajustar o local no mapa
+                            </button>
+                        )}
 
                         {(localizandoTexto || avisoEnderecoPino) && (
                             <div className="frete-aviso">
@@ -2581,7 +2580,7 @@ function CheckoutInterno() {
                         </div>
 
                         <div className="input-group espacamento-top">
-                            <label>Complemento</label>
+                            <label>Complemento (opcional)</label>
                             <input
                                 value={complemento}
                                 onChange={e => setComplemento(e.target.value)}
@@ -2590,7 +2589,7 @@ function CheckoutInterno() {
                         </div>
 
                         <div className="input-group espacamento-top">
-                            <label>Ponto de Referência <span className="obrig">*</span></label>
+                            <label>Ponto de Referência (opcional)</label>
                             <input
                                 value={referencia}
                                 onChange={e => setReferencia(e.target.value)}

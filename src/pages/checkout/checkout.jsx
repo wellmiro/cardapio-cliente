@@ -585,6 +585,8 @@ function CheckoutInterno() {
 
     // true quando o cliente digitou o endereço na conferência: ajustar o pino não apaga o que ele escreveu
     const enderecoDigitadoRef = useRef(false);
+    // true quando o cliente posicionou o pino à mão: o texto digitado não tira o pino do lugar
+    const pinoAjustadoRef = useRef(false);
     const [cancelandoPix, setCancelandoPix] = useState(false);
     // Dados do pedido Pix atual (fallback quando o localStorage expira / é limpo)
     const pedidoPixRef = useRef({ idPedido: null, sessionId: null, slug: null });
@@ -936,8 +938,8 @@ function CheckoutInterno() {
 
         enderecoDigitadoRef.current = true;
 
-        // Pino já confirmado pelo cliente vale mais que o texto: não sai do lugar e o frete se mantém
-        if (pinoConfirmado) return;
+        // Pino posicionado à mão ou confirmado vale mais que o texto: não sai do lugar e o frete se mantém
+        if (pinoConfirmado || pinoAjustadoRef.current) return;
 
         limparFrete();
         setAvisoEnderecoPino("");
@@ -1031,10 +1033,11 @@ function CheckoutInterno() {
 
             setPosicao([lat, lng]);
             setEnderecoConfirmado(true);
-            // Só gesto manual no mapa ("drag") ou o botão de confirmar ("confirmar") confirmam o pino.
-            // GPS, endereço, CEP e link apenas posicionam.
+            // Só o botão de confirmar ("confirmar") confirma o pino.
+            // Arrastar/tocar no mapa, GPS, endereço, CEP e link apenas posicionam.
             const ajusteManual = origem === "drag" || origem === "confirmar";
-            setPinoConfirmado(ajusteManual);
+            setPinoConfirmado(origem === "confirmar");
+            pinoAjustadoRef.current = ajusteManual;
             if (!ajusteManual) enderecoDigitadoRef.current = false;
             const manterTexto = enderecoDigitadoRef.current;
 

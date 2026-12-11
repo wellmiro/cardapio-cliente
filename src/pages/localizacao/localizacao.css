@@ -36,6 +36,11 @@
 
 .loc-sub { margin-bottom: 22px !important; }
 
+.loc-dica {
+  font-size: 0.85rem !important;
+  color: #6b7280 !important;
+}
+
 .loc-icone-grande {
   font-size: 4rem;
   line-height: 1;
@@ -58,6 +63,16 @@
 
 .loc-btn:active { transform: scale(0.98); }
 .loc-btn:disabled { opacity: 0.6; cursor: default; }
+
+/* botão secundário (usar GPS abaixo da lista) */
+.loc-btn-sec {
+  background: #fff;
+  color: #E84F3D;
+  border: 2px solid #E84F3D;
+  box-shadow: none;
+  padding: 16px;
+  font-size: 1.05rem;
+}
 
 .loc-status {
   display: flex;
@@ -93,6 +108,68 @@
 .loc-erro ul { margin: 8px 0 0; padding-left: 20px; }
 
 .loc-sucesso h1 { color: #128c4a; }
+
+/* ---------- lista de endereços salvos ---------- */
+.loc-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.loc-endereco {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  background: #fff;
+  border: 2px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 16px;
+  cursor: pointer;
+  font: inherit;
+  color: #374151;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+
+.loc-endereco:hover:not(:disabled) {
+  border-color: #E84F3D;
+  background: #fff5f3;
+}
+
+.loc-endereco:active:not(:disabled) { transform: scale(0.98); }
+.loc-endereco:disabled { opacity: 0.6; cursor: default; }
+
+.loc-endereco-ativo {
+  border-color: #E84F3D;
+  background: #fff5f3;
+  opacity: 1 !important;
+}
+
+.loc-endereco-pin {
+  font-size: 1.6rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.loc-endereco-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.loc-endereco-texto strong {
+  color: #111827;
+  font-size: 1.05rem;
+}
+
+.loc-endereco-texto span {
+  overflow-wrap: anywhere;
+}
 
 @keyframes loc-spin {
   to { transform: rotate(360deg); }

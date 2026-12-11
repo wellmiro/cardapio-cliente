@@ -126,13 +126,15 @@ const TIMEOUT_RENDER = 55000; // Render free pode levar ~50s para acordar
 
 // Monta as linhas de texto de um endereço salvo (campos tratados de forma tolerante)
 function formatarEndereco(e) {
-  const rua = e.logradouro || e.rua || e.endereco || "";
-  const numero = e.numero ? `, ${e.numero}` : "";
-  const linha1 = `${rua}${numero}`.trim();
-  const linha2 = [e.complemento, e.bairro].filter(Boolean).join(" • ");
-  const linha3 = [e.cidade, e.uf || e.estado].filter(Boolean).join(" - ");
+  // campos do backend (endCompleto): endereco, numero, bairro, cidade, uf, referencia
+  const rua = String(e.endereco || "").trim();
+  const numero = e.numero ? String(e.numero).trim() : "";
+  // endereco_texto pode já conter o número; só acrescenta se ainda não estiver lá
+  const linha1 = numero && !rua.includes(numero) ? `${rua}, ${numero}` : rua;
+  const linha2 = [e.bairro, [e.cidade, e.uf].filter(Boolean).join(" - ")].filter(Boolean).join(" • ");
+  const linha3 = e.referencia ? `Ref.: ${e.referencia}` : "";
   return {
-    titulo: e.apelido || e.rotulo || e.nome || e.titulo || "",
+    titulo: "",
     linhas: [linha1, linha2, linha3].filter(Boolean),
   };
 }
@@ -148,6 +150,8 @@ function LocalizacaoToken({ token }) {
   const [tipoErro, setTipoErro] = useState(""); // "permissao" | "outro"
   const [origemErro, setOrigemErro] = useState(""); // "carregar" | "confirmar" | "gps"
   const [idSelecionado, setIdSelecionado] = useState(null);
+  const [mensagemErro, setMensagemErro] = useState("");
+  const [jaConfirmado, setJaConfirmado] = useState(false);
   const ocupadoRef = useRef(false);
   const confirmadoRef = useRef(false);
 
@@ -155,13 +159,23 @@ function LocalizacaoToken({ token }) {
 
   const tratarFalhaApi = useCallback((err, origem) => {
     const status = err?.response?.status;
-    // token inválido / expirado / já usado
-    if ([400, 401, 403, 404, 410].includes(status)) {
+    const msg = err?.response?.data?.error || "";
+    // 410 = expirou | 404 "Link inválido" = token inexistente
+    if (status === 410 || (status === 404 && /link/i.test(msg))) {
       setEstado("expirado");
+      return;
+    }
+    // 409 = já confirmado (clique duplo ou link já usado)
+    if (status === 409) {
+      confirmadoRef.current = true;
+      setJaConfirmado(true);
+      setEstado("confirmado");
       return;
     }
     setTipoErro("outro");
     setOrigemErro(origem);
+    // 400 / 404 (endereço) / 422 / 429: mensagem do servidor é clara para o cliente
+    setMensagemErro([400, 404, 422, 429].includes(status) ? msg : "");
     setEstado("erro");
   }, []);
 
@@ -224,6 +238,16 @@ function LocalizacaoToken({ token }) {
       const { data } = await api.get(`/publico/endereco-solicitacao/${tokenEnc}`, {
         timeout: TIMEOUT_RENDER,
       });
+      if (data?.status === "EXPIRADO") {
+        setEstado("expirado");
+        return;
+      }
+      if (data?.status === "CONFIRMADO") {
+        confirmadoRef.current = true;
+        setJaConfirmado(true);
+        setEstado("confirmado");
+        return;
+      }
       const lista = Array.isArray(data?.enderecos_salvos) ? data.enderecos_salvos : [];
       setEnderecos(lista);
       if (lista.length > 0) {
@@ -269,7 +293,11 @@ function LocalizacaoToken({ token }) {
         <div className="loc-card loc-sucesso">
           <div className="loc-icone-grande">✅</div>
           <h1>Endereço confirmado!</h1>
-          <p>Seu pedido já segue para entrega. Pode fechar esta página.</p>
+          <p>
+            {jaConfirmado
+              ? "Este endereço já foi confirmado. Seu pedido segue para entrega."
+              : "Seu pedido já segue para entrega. Pode fechar esta página."}
+          </p>
         </div>
       </div>
     );
@@ -337,7 +365,9 @@ function LocalizacaoToken({ token }) {
               </>
             ) : (
               <strong>
-                {origemErro === "carregar"
+                {mensagemErro
+                  ? mensagemErro
+                  : origemErro === "carregar"
                   ? "Não conseguimos carregar seus dados. Verifique a internet e tente de novo."
                   : "Não conseguimos confirmar o endereço. Verifique o GPS e a internet e tente de novo."}
               </strong>

@@ -19,6 +19,7 @@ function Rotas() {
 
                 {/* Páginas públicas do robô do WhatsApp, GPS do cliente e Rastreio ao vivo */}
                 <Route path="/whatsapp/:slug" element={<Whatsapp />} />
+                <Route path="/localizacao" element={<Localizacao />} />
                 <Route path="/localizacao/:id_pedido" element={<Localizacao />} />
                 <Route path="/rastrear/:id_pedido" element={<Rastrear />} />
             </Routes>

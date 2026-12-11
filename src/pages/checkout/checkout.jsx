@@ -46,7 +46,7 @@ const ZOOM_MAXIMO_SATELITE = 17;
 const ZOOM_MAXIMO_MAPA = 19;
 const ENDERECO_RURAL_PADRAO = "Área Rural / Estrada sem nome";
 
-// Camadas do mapa: Mapa de ruas (padrão, com nomes e números) e Satélite (opcional).
+// Camadas do mapa: Satélite (padrão, mostra estradas de terra e sítios) e Mapa de ruas (opcional).
 // Sem LayersControl/LayerGroup: a troca é feita por um botão React simples (estado "mapa" | "satelite"),
 // e cada camada usa `key` própria para o react-leaflet montar/desmontar sem conflito.
 function CamadasMapa({ camada }) {
@@ -221,8 +221,7 @@ function linkWhatsApp(tel, mensagem) {
 }
 
 // Centraliza o mapa quando a posição muda por código (GPS, busca, CEP, toque).
-// programaticoRef evita que esse movimento seja confundido com o cliente arrastando o mapa.
-function MapRefresher({ center, programaticoRef }) {
+function MapRefresher({ center }) {
     const map = useMap();
     const jaIniciouRef = useRef(false);
 
@@ -234,8 +233,6 @@ function MapRefresher({ center, programaticoRef }) {
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return undefined;
 
         let cancelado = false;
-        if (programaticoRef) programaticoRef.current = true;
-
         try {
             const zoomBruto = jaIniciouRef.current ? Number(map.getZoom()) : 17;
             const zoomAtual = Number.isFinite(zoomBruto) ? Math.min(zoomBruto, ZOOM_MAXIMO_MAPA) : 17;
@@ -249,16 +246,12 @@ function MapRefresher({ center, programaticoRef }) {
             if (cancelado) return;
             try { map.invalidateSize(); } catch (e) { /* mapa já foi removido */ }
         }, 300);
-        const t2 = setTimeout(() => {
-            if (programaticoRef) programaticoRef.current = false;
-        }, 600);
 
         return () => {
             cancelado = true;
             clearTimeout(t1);
-            clearTimeout(t2);
         };
-    }, [center, map, programaticoRef]);
+    }, [center, map]);
 
     return null;
 }
@@ -281,10 +274,10 @@ function CliqueMapa({ onSelect }) {
 
 // Padrão Uber/iFood: o pino fica parado no centro e o cliente arrasta o MAPA por baixo dele.
 // Ao soltar, o centro do mapa vira o local da entrega.
-function ArrastarMapaParaEscolher({ onSelect, programaticoRef }) {
+// dragend só acontece por gesto do cliente (mover o mapa por código não dispara)
+function ArrastarMapaParaEscolher({ onSelect }) {
     const map = useMapEvents({
         dragend() {
-            if (programaticoRef && programaticoRef.current) return;
             try {
                 const c = map.getCenter();
                 const r = onSelect(c.lat, c.lng);
@@ -318,9 +311,10 @@ class MapaErrorBoundary extends Component {
         if (this.state.erro) {
             const msg = String((this.state.erro && this.state.erro.message) || this.state.erro);
             return (
-                <div className="mapa-erro">
+                <>
+                <div className="mapa-container"><div className="mapa-erro">
                     <p><strong>Não foi possível exibir o mapa.</strong></p>
-                    <p>Você pode digitar o endereço ou o CEP e continuar normalmente.</p>
+                    <p>Informe sua localização pelo GPS, endereço, CEP ou link e confirme no botão abaixo.</p>
                     <button
                         type="button"
                         className="btn-checkout"
@@ -329,50 +323,83 @@ class MapaErrorBoundary extends Component {
                         Tentar de novo
                     </button>
                     <small className="mapa-erro-detalhe">Detalhe técnico: {msg}</small>
-                </div>
+                </div></div>
+                <button type="button" className="btn-confirmar-pino" onClick={this.props.onConfirmarSemMapa}>
+                    {this.props.confirmado ? "✅ Local confirmado" : "📍 Confirmar o local informado"}
+                </button>
+                </>
             );
         }
 
-        return <div key={this.state.tentativa} style={{ height: "100%", width: "100%" }}>{this.props.children}</div>;
+        return <div key={this.state.tentativa}>{this.props.children}</div>;
     }
 }
 
-function MapaEntrega({ posicao, onSelect, programaticoRef }) {
-    const [camada, setCamada] = useState("mapa");
+// Guarda a instância do Leaflet para o botão de confirmar ler o centro que o cliente está vendo
+function CapturarMapa({ mapaRef }) {
+    const map = useMap();
+    useEffect(() => {
+        mapaRef.current = map;
+        return () => { mapaRef.current = null; };
+    }, [map, mapaRef]);
+    return null;
+}
+
+function MapaEntrega({ posicao, onSelect, onConfirmar, confirmado }) {
+    const [camada, setCamada] = useState("satelite");
     const emSatelite = camada === "satelite";
+    const mapaRef = useRef(null);
+
+    function confirmarCentro() {
+        if (!mapaRef.current) return;
+        const c = mapaRef.current.getCenter();
+        onConfirmar(c.lat, c.lng);
+    }
 
     return (
         <>
-            <MapContainer
-                center={posicao || POSICAO_PADRAO}
-                zoom={17}
-                maxZoom={ZOOM_MAXIMO_MAPA}
-                touchZoom="center"
-                scrollWheelZoom="center"
-                style={{ height: "100%", width: "100%" }}
-            >
-                <CamadasMapa camada={camada} />
-                <CliqueMapa onSelect={onSelect} />
-                <ArrastarMapaParaEscolher onSelect={onSelect} programaticoRef={programaticoRef} />
-                <MapRefresher center={posicao} programaticoRef={programaticoRef} />
-            </MapContainer>
+            <div className={`mapa-container ${confirmado ? "confirmado" : ""}`}>
+                <MapContainer
+                    center={posicao || POSICAO_PADRAO}
+                    zoom={17}
+                    maxZoom={ZOOM_MAXIMO_MAPA}
+                    touchZoom="center"
+                    scrollWheelZoom="center"
+                    doubleClickZoom={false}
+                    style={{ height: "100%", width: "100%" }}
+                >
+                    <CamadasMapa camada={camada} />
+                    <CapturarMapa mapaRef={mapaRef} />
+                    <CliqueMapa onSelect={onSelect} />
+                    <ArrastarMapaParaEscolher onSelect={onSelect} />
+                    <MapRefresher center={posicao} />
+                </MapContainer>
+
+                <button
+                    type="button"
+                    className="mapa-btn-camada"
+                    onClick={() => setCamada(emSatelite ? "mapa" : "satelite")}
+                    aria-label={emSatelite ? "Ver mapa de ruas" : "Ver em satélite"}
+                >
+                    {emSatelite ? "🗺️ Mapa de Ruas" : "🛰️ Satélite"}
+                </button>
+
+                <div className="mapa-pino-central" aria-hidden="true">
+                    <img src={icon} alt="" draggable="false" />
+                </div>
+
+                {!confirmado && (
+                    <div className="mapa-dica">Arraste o mapa até o pino ficar no portão da casa ou na porteira do sítio</div>
+                )}
+            </div>
 
             <button
                 type="button"
-                className="mapa-btn-camada"
-                onClick={() => setCamada(emSatelite ? "mapa" : "satelite")}
-                aria-label={emSatelite ? "Voltar para o mapa de ruas" : "Ver em satélite"}
+                className={`btn-confirmar-pino ${confirmado ? "confirmado" : ""}`}
+                onClick={confirmarCentro}
             >
-                {emSatelite ? "🗺️ Mapa" : "🛰️ Satélite"}
+                {confirmado ? "✅ Ponto confirmado" : "📍 Confirmar este ponto no mapa"}
             </button>
-
-            <div className="mapa-pino-central" aria-hidden="true">
-                <img src={icon} alt="" draggable="false" />
-            </div>
-
-            {!posicao && (
-                <div className="mapa-dica">Arraste o mapa até o portão da entrega</div>
-            )}
         </>
     );
 }
@@ -457,6 +484,8 @@ function BrindeResumo({ fone, subtotal }) {
     }
     return null;
 }
+
+const MSG_CONFIRMAR_PINO = "Olhe o mapa de satélite, arraste até o pino ficar na frente da sua casa ou porteira e toque em \"📍 Confirmar este ponto no mapa\".";
 
 const OFERTA_OBS = "OFERTA 20% OFF";
 
@@ -554,7 +583,8 @@ function CheckoutInterno() {
         salvarPerfilCliente({ nome, fone });
     }, [nome, fone]);
 
-    const mapaProgramaticoRef = useRef(false);
+    // true quando o cliente digitou o endereço na conferência: ajustar o pino não apaga o que ele escreveu
+    const enderecoDigitadoRef = useRef(false);
     const [cancelandoPix, setCancelandoPix] = useState(false);
     // Dados do pedido Pix atual (fallback quando o localStorage expira / é limpo)
     const pedidoPixRef = useRef({ idPedido: null, sessionId: null, slug: null });
@@ -904,6 +934,11 @@ function CheckoutInterno() {
         const cid = (novo.cidade ?? cidade).trim();
         const est = (novo.uf ?? uf).trim();
 
+        enderecoDigitadoRef.current = true;
+
+        // Pino já confirmado pelo cliente vale mais que o texto: não sai do lugar e o frete se mantém
+        if (pinoConfirmado) return;
+
         limparFrete();
         setAvisoEnderecoPino("");
 
@@ -943,7 +978,7 @@ function CheckoutInterno() {
 
             if (achou && Number.isFinite(achou.lat) && Number.isFinite(achou.lng)) {
                 setPosicao([achou.lat, achou.lng]);
-                setPinoConfirmado(true);
+                setPinoConfirmado(false);
                 await calcularFreteBackend(achou.lat, achou.lng); // NÃO refaz o reverse geocode (não sobrescreve o que ele digitou)
             } else {
                 setPinoConfirmado(false);
@@ -996,9 +1031,12 @@ function CheckoutInterno() {
 
             setPosicao([lat, lng]);
             setEnderecoConfirmado(true);
-            // Se veio de arrastar o mapa, GPS, link ou sugestão selecionada, considera o pino posicionado;
-            // se veio apenas de CEP (centro da rua/cidade), exige que o cliente confirme no mapa na próxima etapa
-            setPinoConfirmado(origem !== "cep");
+            // Só gesto manual no mapa ("drag") ou o botão de confirmar ("confirmar") confirmam o pino.
+            // GPS, endereço, CEP e link apenas posicionam.
+            const ajusteManual = origem === "drag" || origem === "confirmar";
+            setPinoConfirmado(ajusteManual);
+            if (!ajusteManual) enderecoDigitadoRef.current = false;
+            const manterTexto = enderecoDigitadoRef.current;
 
             // dispara o cálculo do frete no backend sem travar o reverse geocode
             // (calcularFreteBackend já trata os próprios erros; o catch abaixo é só garantia)
@@ -1028,10 +1066,10 @@ function CheckoutInterno() {
                     let ufGeo = "";
                     try { ufGeo = estadoParaUf(addr); } catch (e) { ufGeo = ""; }
 
-                    setEndereco(prev => ruaGeo || pref.endereco || prev);
-                    setBairro(prev => pref.bairro || bairroGeo || prev);
-                    setCidade(prev => cidadeGeo || pref.cidade || prev);
-                    setUf(prev => ufGeo || pref.uf || prev);
+                    setEndereco(prev => (manterTexto && prev) || ruaGeo || pref.endereco || prev);
+                    setBairro(prev => (manterTexto && prev) || pref.bairro || bairroGeo || prev);
+                    setCidade(prev => (manterTexto && prev) || cidadeGeo || pref.cidade || prev);
+                    setUf(prev => (manterTexto && prev) || ufGeo || pref.uf || prev);
                 }
             } catch (e) {
                 console.error("Erro reverse geocode", e);
@@ -1042,7 +1080,7 @@ function CheckoutInterno() {
             // Área rural: o Nominatim muitas vezes não devolve rua. Não deixa travar a validação.
             setEndereco(prev => (prev && String(prev).trim() ? prev : ENDERECO_RURAL_PADRAO));
 
-            if (origem !== "drag") {
+            if (!ajusteManual) {
                 rolarParaMapa(mapaPreviewRef);
             }
 
@@ -1224,13 +1262,46 @@ function CheckoutInterno() {
         }
     }
 
-    async function handleMapaManualDrag(lat, lng) {
-        geoTextoReqRef.current += 1; // o pino manda: descarta busca por texto pendente
+    // o pino manda: descarta busca por texto pendente
+    function cancelarBuscaPorTexto() {
+        geoTextoReqRef.current += 1;
         if (geoTextoTimerRef.current) clearTimeout(geoTextoTimerRef.current);
         setLocalizandoTexto(false);
         setAvisoEnderecoPino("");
+    }
+
+    async function handleMapaManualDrag(lat, lng) {
+        cancelarBuscaPorTexto();
         setMetodoEntrega("mapa");
         await aplicarCoordenadas(lat, lng, "drag");
+    }
+
+    // Botão "Confirmar este ponto no mapa"
+    async function confirmarPino(lat, lng) {
+        cancelarBuscaPorTexto();
+
+        // Mapa não saiu do lugar e o frete já está calculado: só confirma, sem refazer consultas
+        const mesmoPonto = posicao
+            && Math.abs(posicao[0] - lat) < 0.00003
+            && Math.abs(posicao[1] - lng) < 0.00003;
+
+        if (mesmoPonto && (freteCalculado || calculandoFrete)) {
+            setEnderecoConfirmado(true);
+            setPinoConfirmado(true);
+            setEndereco(prev => (prev && prev.trim() ? prev : ENDERECO_RURAL_PADRAO));
+            return;
+        }
+
+        await aplicarCoordenadas(lat, lng, "confirmar");
+    }
+
+    // Usado só se o mapa quebrar no aparelho do cliente
+    function confirmarSemMapa() {
+        if (!enderecoConfirmado || !posicao) {
+            alerta("Primeiro informe sua localização pelo GPS, endereço, CEP ou link.");
+            return;
+        }
+        setPinoConfirmado(true);
     }
 
     function usarMinhaLocalizacaoGPS() {
@@ -1385,7 +1456,8 @@ function CheckoutInterno() {
 
     function continuarEntregaMetodo() {
         if (!enderecoConfirmado || !pinoConfirmado) {
-            alerta("Arraste o mapa e confirme o ponto exato da entrega antes de continuar.");
+            alerta(MSG_CONFIRMAR_PINO);
+            rolarParaMapa(mapaPreviewRef);
             return false;
         }
 
@@ -1413,7 +1485,8 @@ function CheckoutInterno() {
         }
 
         if (!enderecoConfirmado || !pinoConfirmado) {
-            alerta("Marque a caixa confirmando que o pino está no local exato da entrega.");
+            alerta(MSG_CONFIRMAR_PINO);
+            rolarParaMapa(mapaDetalhesRef);
             return false;
         }
 
@@ -2165,22 +2238,18 @@ function CheckoutInterno() {
 
                         {metodoEntrega === "mapa" && (
                             <div className="loc-opcao">
-                                <div className="loc-opcao-titulo">Arraste o mapa para deixar o pino exatamente no portão da entrega</div>
+                                <div className="loc-opcao-titulo">Arraste o mapa até o pino ficar no portão ou porteira</div>
                             </div>
                         )}
 
                         <div className="loc-opcao" ref={mapaPreviewRef}>
                             <div className="loc-opcao-titulo">Mapa da entrega</div>
 
-                            <div className="mapa-container" style={{ position: "relative" }}>
-                                {!configCarregada ? (
-                                    <div className="mapa-carregando">Carregando mapa...</div>
-                                ) : (
-                                    <>
-                                        <MapaErrorBoundary><MapaEntrega posicao={posicao} onSelect={handleMapaManualDrag} programaticoRef={mapaProgramaticoRef} /></MapaErrorBoundary>
-                                    </>
-                                )}
-                            </div>
+                            {!configCarregada ? (
+                                <div className="mapa-container"><div className="mapa-carregando">Carregando mapa...</div></div>
+                            ) : (
+                                <MapaErrorBoundary confirmado={pinoConfirmado} onConfirmarSemMapa={confirmarSemMapa}><MapaEntrega posicao={posicao} onSelect={handleMapaManualDrag} onConfirmar={confirmarPino} confirmado={pinoConfirmado} /></MapaErrorBoundary>
+                            )}
                         </div>
 
                         {enderecoConfirmado && (
@@ -2195,7 +2264,7 @@ function CheckoutInterno() {
                             <button
                                 className="btn-checkout"
                                 onClick={navigateNext}
-                                disabled={!pinoConfirmado || localizandoTexto || calculandoFrete}
+                                disabled={localizandoTexto || calculandoFrete}
                             >
                                 Continuar
                             </button>
@@ -2210,22 +2279,10 @@ function CheckoutInterno() {
                         {renderFreteBadge()}
 
                         <div className="loc-opcao" ref={mapaDetalhesRef}>
-                            <div className="loc-opcao-titulo">Ajuste o local: arraste o mapa por baixo do pino</div>
+                            <div className="loc-opcao-titulo">Confira o pino. Para ajustar, arraste o mapa</div>
 
-                            <div className="mapa-container" style={{ position: "relative" }}>
-                                <MapaErrorBoundary><MapaEntrega posicao={posicao} onSelect={handleMapaManualDrag} programaticoRef={mapaProgramaticoRef} /></MapaErrorBoundary>
-                            </div>
-
-                            <label className={`confirmar-pino-box ${pinoConfirmado ? "confirmado" : ""}`}>
-                                <input
-                                    type="checkbox"
-                                    checked={pinoConfirmado}
-                                    onChange={e => setPinoConfirmado(e.target.checked)}
-                                />
-                                <span>Confirmo que o pino está exatamente no local da entrega</span>
-                            </label>
+                            <MapaErrorBoundary confirmado={pinoConfirmado} onConfirmarSemMapa={confirmarSemMapa}><MapaEntrega posicao={posicao} onSelect={handleMapaManualDrag} onConfirmar={confirmarPino} confirmado={pinoConfirmado} /></MapaErrorBoundary>
                         </div>
-
 
                         {(localizandoTexto || avisoEnderecoPino) && (
                             <div className="frete-aviso">

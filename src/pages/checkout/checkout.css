@@ -903,3 +903,10 @@
 .brinde-linha { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; }
 .brinde-barra { height: 6px; margin: 8px 0 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.08); overflow: hidden; }
 .brinde-barra div { height: 100%; background: currentColor; transition: width 0.3s ease; }
+/* ===== OFERTA NA SACOLA ===== */
+.oferta-box { margin: 12px 0; padding: 14px; border-radius: 12px; border: 1px solid #d97706; background: #fffbeb; color: #78350f; }
+.oferta-box.desconto { border: 2px solid #ea580c; background: #fff7ed; color: #7c2d12; }
+.oferta-box p { margin: 0 0 10px; font-size: 0.95rem; line-height: 1.45; }
+.oferta-btn { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: #c2410c; color: #fff; font-weight: 700; cursor: pointer; }
+.oferta-btn:disabled { opacity: 0.6; cursor: default; }
+.oferta-btn:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }

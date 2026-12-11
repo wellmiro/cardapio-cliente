@@ -458,8 +458,62 @@ function BrindeResumo({ fone, subtotal }) {
     return null;
 }
 
+const OFERTA_OBS = "OFERTA 20% OFF";
+
+// Oferta na sacola (order bump). Se a rota falhar, simplesmente não aparece.
+function OfertaSacola({ idEstabelecimento, nome, fone, cartItems, subtotal, disabled, onAdicionar }) {
+    const [oferta, setOferta] = useState(null);
+
+    useEffect(() => {
+        setOferta(null);
+        if (!idEstabelecimento || !cartItems.length) return undefined;
+        let ativo = true;
+        const slug = localStorage.getItem("slug");
+
+        api.post("/pedidos/oferta-sacola", {
+            id_estabelecimento: idEstabelecimento,
+            telefone: fone,
+            nome_cliente: nome,
+            subtotal,
+            brinde_token: localStorage.getItem(`brinde:${slug}`) || undefined,
+            itens_carrinho: cartItems.map(i => ({
+                id_produto: i.id_produto ?? i.id,
+                qtd: Number(i.qtd ?? 1),
+                oferta: i.oferta
+            }))
+        })
+            .then(({ data }) => { if (ativo) setOferta(data?.tipo_oferta ? data : null); })
+            .catch(() => { });
+
+        return () => { ativo = false; };
+    }, [idEstabelecimento, nome, fone, cartItems, subtotal]);
+
+    if (!oferta) return null;
+    const comDesconto = oferta.tipo_oferta === "DESCONTO_20";
+
+    return (
+        <div className={`oferta-box ${comDesconto ? "desconto" : ""}`}>
+            <p>
+                {comDesconto ? (
+                    <>🔥 Oferta exclusiva pra você! Adicione <strong>{oferta.nome}</strong> com <strong>20% OFF</strong> (de <s>{fmt(oferta.preco_original)}</s> por <strong>{fmt(oferta.preco_final)}</strong>)</>
+                ) : (
+                    <>⚡ Faltam só <strong>{fmt(oferta.falta_valor)}</strong> {oferta.libera_brinde ? "para bater a meta e liberar seu brinde!" : `para completar ${fmt(oferta.meta)}.`} Adicione <strong>{oferta.nome}</strong> por <strong>{fmt(oferta.preco_final)}</strong></>
+                )}
+            </p>
+            <button
+                type="button"
+                className="oferta-btn"
+                disabled={disabled}
+                onClick={() => { setOferta(null); onAdicionar(oferta); }}
+            >
+                {comDesconto ? "+ Adicionar com 20% OFF" : oferta.libera_brinde ? "+ Adicionar e liberar brinde" : "+ Adicionar ao pedido"}
+            </button>
+        </div>
+    );
+}
+
 function CheckoutInterno() {
-    const { cartItems, totalCart, setCartItems, setTotalCart } = useContext(CartContext);
+    const { cartItems, totalCart, setCartItems, setTotalCart, AddItemCart } = useContext(CartContext);
     const navigate = useNavigate();
 
     const [msgAlert, setMsgAlert] = useState("");
@@ -1274,6 +1328,41 @@ function CheckoutInterno() {
         }
     }
 
+    function adicionarOferta(oferta) {
+        if (envioEmAndamentoRef.current) return;
+        const comDesconto = oferta.tipo_oferta === "DESCONTO_20";
+        AddItemCart({
+            id: oferta.id_produto,
+            id_produto: oferta.id_produto,
+            nome: oferta.nome,
+            preco: Number(oferta.preco_final),
+            preco_original: Number(oferta.preco_original),
+            qtd: 1,
+            adicionais: [],
+            observacao: comDesconto ? OFERTA_OBS : "",
+            obs_cliente: "",
+            oferta: comDesconto ? oferta.tipo_oferta : undefined
+        });
+    }
+
+    // Se o cliente tirar itens e o restante ficar abaixo de R$ 45, o promocional volta ao preço normal
+    useEffect(() => {
+        if (envioEmAndamentoRef.current || pedidoBloqueado) return;
+        if (!cartItems.some(i => i.oferta)) return;
+
+        const base = cartItems
+            .filter(i => !i.oferta)
+            .reduce((acc, i) => acc + Number(i.preco ?? i.valor ?? 0) * Number(i.qtd ?? 1), 0);
+        if (Math.round(base * 100) >= 4500) return;
+
+        const novos = cartItems.map(i => i.oferta
+            ? { ...i, preco: i.preco_original, oferta: undefined, observacao: "" }
+            : i);
+        setCartItems(novos);
+        setTotalCart(novos.reduce((acc, i) => acc + Number(i.preco ?? i.valor ?? 0) * Number(i.qtd ?? 1), 0));
+        alerta("O desconto de 20% vale com pelo menos R$ 45,00 em outros itens. O item voltou ao preço normal.");
+    }, [cartItems, pedidoBloqueado]);
+
     function validarStep1() {
         if (!nome.trim()) {
             alerta("Por favor, informe seu nome.");
@@ -1549,7 +1638,8 @@ function CheckoutInterno() {
                     vl_unitario: precoItem,
                     vl_total: precoItem * qtdItem,
                     observacao: i.observacao,
-                    adicionais: i.adicionais || []
+                    adicionais: i.adicionais || [],
+                    oferta: i.oferta
                 };
             });
 
@@ -1563,6 +1653,13 @@ function CheckoutInterno() {
             const vlEntrega = ehRetirada ? 0 : frete;
             // arredonda em centavos (24.99 + 15 = 39.989999999999995 em JS)
             const vlTotalFinal = Math.round((Number(totalCart) + Number(vlEntrega)) * 100) / 100;
+
+            // A oferta pode ter aumentado o total depois do troco informado
+            if (pagamento === "dinheiro" && Number(dinheiro) < vlTotalFinal) {
+                const erroTroco = new Error("Troco insuficiente");
+                erroTroco.mensagemAmigavel = "O total mudou. Volte em Pagamento e ajuste o valor do troco.";
+                throw erroTroco;
+            }
 
             const payload = {
                 slug: slugAtual,
@@ -1603,6 +1700,8 @@ function CheckoutInterno() {
                     slug: slugAtual,
                     id_estabelecimento: idEstabelecimento,
                     transaction_amount: vlTotalFinal,
+                    itens: itensPedido,
+                    vl_subtotal: totalCart,
                     vl_entrega: vlEntrega,
                     local_consumo: payload.local_consumo,
                     lat_entrega: payload.lat_entrega,
@@ -2349,6 +2448,8 @@ function CheckoutInterno() {
                                                         <p key={ri} className="revisao-obs">SEM {String(r).toUpperCase()}</p>
                                                     ))}
 
+                                                    {item.oferta && <p className="revisao-obs">🔥 20% OFF aplicado</p>}
+
                                                     {(() => {
                                                         const obsCliente = item.obs_cliente !== undefined
                                                             ? item.obs_cliente
@@ -2360,6 +2461,16 @@ function CheckoutInterno() {
                                         })
                                     )}
                                 </div>
+
+                                <OfertaSacola
+                                    idEstabelecimento={idEstabelecimento}
+                                    nome={nome}
+                                    fone={fone}
+                                    cartItems={cartItems}
+                                    subtotal={totalCart}
+                                    disabled={enviando || pedidoBloqueado}
+                                    onAdicionar={adicionarOferta}
+                                />
 
                                 <BrindeResumo fone={fone} subtotal={totalCart} />
 

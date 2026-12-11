@@ -27,18 +27,25 @@ export function CartProvider({ children }) {
     // Adiciona um item novo, ou soma a quantidade se já existir um igual (mesmo produto + mesma observação)
     function AddItemCart(produto) {
         setCartItems(prev => {
-            const qtdAdicionar = Number(produto.qtd ?? 1);
-            const existente = prev.find(item => mesmoItem(item, produto));
+            let item = produto;
+            let qtdAdicionar = Number(produto.qtd ?? 1);
+
+            // Só 1 unidade promocional por pedido: o "+" ou uma segunda oferta entra a preço normal
+            if (item.oferta && prev.some(i => i.oferta)) {
+                item = { ...item, preco: item.preco_original, oferta: undefined, observacao: "" };
+            }
+
+            const existente = prev.find(i => mesmoItem(i, item));
 
             let novo;
             if (existente) {
-                novo = prev.map(item =>
-                    mesmoItem(item, produto)
-                        ? { ...item, qtd: Number(item.qtd ?? 1) + qtdAdicionar }
-                        : item
+                novo = prev.map(i =>
+                    mesmoItem(i, item)
+                        ? { ...i, qtd: Number(i.qtd ?? 1) + qtdAdicionar }
+                        : i
                 );
             } else {
-                novo = [...prev, { ...produto, qtd: qtdAdicionar }];
+                novo = [...prev, { ...item, qtd: qtdAdicionar }];
             }
 
             setTotalCart(calcularTotal(novo));

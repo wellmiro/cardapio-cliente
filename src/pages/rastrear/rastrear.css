@@ -1,204 +1,297 @@
-.rastrear-container {
-  position: relative;
-  width: 100%;
-  height: 100vh;
-  overflow: hidden;
+.correios-page {
+  min-height: 100dvh;
+  background: #f3f4f6;
+  padding: 16px 14px 36px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #111827;
+}
+
+.correios-wrapper {
+  max-width: 520px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  background: #f3f4f6;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  gap: 14px;
 }
 
-.rastrear-topo {
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  right: 60px;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
-}
-
-.rastrear-pedido-badge {
-  background: #111827;
-  color: #fff;
-  font-weight: 800;
-  font-size: 0.85rem;
-  padding: 8px 14px;
-  border-radius: 999px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
-}
-
-.rastrear-loja-nome {
-  background: #fff;
-  color: #1f2937;
-  font-weight: 700;
-  font-size: 0.85rem;
-  padding: 8px 14px;
-  border-radius: 999px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.rastrear-mapa-wrapper {
-  position: relative;
-  flex: 1;
-  width: 100%;
-}
-
-.rastrear-mapa {
-  width: 100%;
-  height: 100%;
-}
-
-.rastrear-aviso-gps {
-  position: absolute;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 900;
-  background: rgba(17, 24, 39, 0.88);
-  color: #fff;
-  padding: 10px 16px;
-  border-radius: 999px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-/* Pino animado da motinha */
-.rastrear-pin-moto {
-  background: transparent;
-  border: none;
-}
-
-.pin-moto-bolha {
-  position: relative;
-  width: 48px;
-  height: 48px;
-  background: #E84F3D;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 6px 16px rgba(232, 79, 61, 0.45);
-}
-
-.pin-moto-emoji {
-  font-size: 24px;
-  line-height: 1;
-  z-index: 2;
-}
-
-.pin-moto-pulso {
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  border: 3px solid #E84F3D;
-  animation: rastrear-pulso 1.8s ease-out infinite;
-}
-
-@keyframes rastrear-pulso {
-  0% { transform: scale(0.85); opacity: 0.85; }
-  100% { transform: scale(1.45); opacity: 0; }
-}
-
-.rastrear-pin-casa {
-  background: transparent;
-  border: none;
-}
-
-.pin-casa-bolha {
-  width: 40px;
-  height: 40px;
-  background: #111827;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-
-/* Card inferior estilo Uber */
-.rastrear-sheet {
-  position: relative;
-  z-index: 1000;
-  background: #fff;
-  border-radius: 24px 24px 0 0;
-  padding: 12px 20px 26px;
-  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.12);
-}
-
-.rastrear-sheet-handle {
-  width: 40px;
-  height: 4px;
-  background: #d1d5db;
-  border-radius: 999px;
-  margin: 0 auto 14px;
-}
-
-.rastrear-fila-aviso {
-  background: #fff7ed;
-  border: 1px solid #fdba74;
-  color: #9a3412;
-  font-size: 0.85rem;
-  font-weight: 600;
-  padding: 10px 12px;
-  border-radius: 12px;
-  margin-bottom: 12px;
-}
-
-.rastrear-status-linha {
+/* Cabeçalho */
+.correios-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 4px 2px;
 }
 
-.rastrear-titulo {
-  margin: 0;
-  font-size: 1.2rem;
+.correios-loja {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.correios-codigo {
+  margin: 2px 0 0;
+  font-size: 1.45rem;
   font-weight: 800;
   color: #111827;
 }
 
-.rastrear-subtitulo {
-  margin: 4px 0 0;
-  font-size: 0.92rem;
-  color: #4b5563;
-  font-weight: 500;
+.correios-refresh-btn {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #374151;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
 }
 
-.rastrear-eta-box {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
+.correios-refresh-btn:active {
+  transform: scale(0.97);
+}
+
+/* Card Hero Status Atual */
+.correios-hero {
+  background: linear-gradient(135deg, #e84f3d 0%, #d43826 100%);
+  color: #fff;
+  border-radius: 20px;
+  padding: 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 10px 24px rgba(232, 79, 61, 0.25);
+}
+
+.correios-hero.is-finalizado {
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  box-shadow: 0 10px 24px rgba(22, 163, 74, 0.22);
+}
+
+.correios-hero-icone {
+  width: 54px;
+  height: 54px;
   border-radius: 16px;
-  padding: 10px 14px;
-  text-align: center;
-  min-width: 82px;
+  background: rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  flex-shrink: 0;
 }
 
-.rastrear-eta-box strong {
-  display: block;
-  font-size: 1.15rem;
+.correios-hero-tag {
+  display: inline-block;
+  font-size: 0.7rem;
   font-weight: 800;
-  color: #E84F3D;
+  letter-spacing: 0.06em;
+  background: rgba(0, 0, 0, 0.18);
+  padding: 3px 8px;
+  border-radius: 999px;
+  margin-bottom: 4px;
 }
 
-.rastrear-eta-box span {
-  font-size: 0.8rem;
+.correios-hero-info h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.correios-hero-info p {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  opacity: 0.95;
+  line-height: 1.35;
+}
+
+.correios-alerta {
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  color: #9a3412;
+  font-size: 0.86rem;
+  font-weight: 600;
+  padding: 12px 14px;
+  border-radius: 14px;
+}
+
+/* Cards */
+.correios-card {
+  background: #fff;
+  border-radius: 20px;
+  padding: 18px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+}
+
+.correios-card-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.correios-card h3 {
+  margin: 0 0 14px;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #111827;
+}
+
+.correios-card-topo h3 {
+  margin: 0;
+}
+
+.correios-hora-sync {
+  font-size: 0.75rem;
+  color: #9ca3af;
+  font-weight: 600;
+}
+
+/* Timeline estilo Correios */
+.correios-timeline {
+  display: flex;
+  flex-direction: column;
+}
+
+.correios-step {
+  display: flex;
+  gap: 14px;
+}
+
+.correios-step-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 34px;
+  flex-shrink: 0;
+}
+
+.correios-dot {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 800;
+  background: #f3f4f6;
+  color: #9ca3af;
+  border: 2px solid #e5e7eb;
+  z-index: 2;
+}
+
+.correios-step.is-done .correios-dot {
+  background: #dcfce7;
+  border-color: #16a34a;
+  color: #15803d;
+}
+
+.correios-step.is-current .correios-dot {
+  background: #fee2e2;
+  border-color: #e84f3d;
+  color: #e84f3d;
+  box-shadow: 0 0 0 4px rgba(232, 79, 61, 0.16);
+}
+
+.correios-line {
+  width: 3px;
+  flex: 1;
+  min-height: 26px;
+  background: #e5e7eb;
+  margin: 3px 0;
+  border-radius: 999px;
+}
+
+.correios-step.is-done .correios-line {
+  background: #16a34a;
+}
+
+.correios-step-body {
+  flex: 1;
+  padding-bottom: 20px;
+}
+
+.correios-step:last-child .correios-step-body {
+  padding-bottom: 4px;
+}
+
+.correios-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.correios-step-head strong {
+  font-size: 0.96rem;
+  color: #111827;
+}
+
+.correios-step.is-pending .correios-step-head strong {
+  color: #9ca3af;
+}
+
+.correios-step-time {
+  font-size: 0.78rem;
   font-weight: 700;
   color: #6b7280;
 }
 
-.rastrear-dica-localizacao {
+.correios-badge-agora {
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: #fef2f2;
+  color: #e84f3d;
+  border: 1px solid #fecaca;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.correios-step-body p {
+  margin: 4px 0 0;
+  font-size: 0.86rem;
+  color: #4b5563;
+  line-height: 1.4;
+}
+
+.correios-step.is-pending .correios-step-body p {
+  color: #9ca3af;
+}
+
+/* Linhas de detalhes */
+.correios-info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #f3f4f6;
+  font-size: 0.88rem;
+}
+
+.correios-info-row:last-of-type {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.correios-info-label {
+  color: #6b7280;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.correios-info-val {
+  color: #111827;
+  font-weight: 700;
+  text-align: right;
+}
+
+.correios-dica-loc {
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid #f3f4f6;
@@ -206,15 +299,27 @@
   color: #4b5563;
 }
 
-.rastrear-dica-localizacao a {
-  color: #E84F3D;
+.correios-dica-loc a {
+  color: #e84f3d;
   font-weight: 700;
   text-decoration: none;
 }
 
-/* Tela de carregamento / finalizado / erro */
+.correios-footer {
+  text-align: center;
+  margin-top: 4px;
+}
+
+.correios-link-voltar {
+  color: #4b5563;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* Estados de carregamento / encerrado */
 .rastrear-estado-tela {
-  min-height: 100vh;
+  min-height: 100dvh;
   background: #f8fafc;
   display: flex;
   flex-direction: column;
@@ -247,7 +352,7 @@
 
 .rastrear-btn {
   display: inline-block;
-  background: #E84F3D;
+  background: #e84f3d;
   color: #fff;
   text-decoration: none;
   border: none;
@@ -262,7 +367,7 @@
   width: 44px;
   height: 44px;
   border: 4px solid rgba(232, 79, 61, 0.2);
-  border-left-color: #E84F3D;
+  border-left-color: #e84f3d;
   border-radius: 50%;
   animation: rastrear-spin 0.9s linear infinite;
   margin-bottom: 16px;

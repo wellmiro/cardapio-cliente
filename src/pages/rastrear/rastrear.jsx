@@ -1,66 +1,69 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import api from "../../services/api.js";
 import "./rastrear.css";
 
-const LEAFLET_CSS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-const LEAFLET_JS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+const ETAPAS_DELIVERY = [
+  {
+    chave: "A",
+    titulo: "Pedido recebido",
+    descricao: "A lanchonete recebeu o seu pedido e já vai iniciar.",
+    icone: "🧾",
+  },
+  {
+    chave: "P",
+    titulo: "Em preparação",
+    descricao: "Seu lanche está sendo preparado na cozinha.",
+    icone: "👨‍🍳",
+  },
+  {
+    chave: "E",
+    titulo: "Saiu para entrega",
+    descricao: "O entregador está a caminho do seu endereço.",
+    icone: "🛵",
+  },
+  {
+    chave: "F",
+    titulo: "Pedido entregue",
+    descricao: "Entrega concluída! Bom apetite.",
+    icone: "✅",
+  },
+];
 
-function carregarLeaflet() {
-  return new Promise((resolve, reject) => {
-    if (window.L) {
-      resolve(window.L);
-      return;
-    }
-    if (!document.querySelector(`link[href="${LEAFLET_CSS}"]`)) {
-      const link = document.createElement("link");
-      link.rel = "stylesheet";
-      link.href = LEAFLET_CSS;
-      document.head.appendChild(link);
-    }
-    const existente = document.querySelector(`script[src="${LEAFLET_JS}"]`);
-    if (existente) {
-      existente.addEventListener("load", () => resolve(window.L));
-      existente.addEventListener("error", reject);
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = LEAFLET_JS;
-    script.async = true;
-    script.onload = () => resolve(window.L);
-    script.onerror = reject;
-    document.body.appendChild(script);
-  });
-}
+const ETAPAS_RETIRADA = [
+  {
+    chave: "A",
+    titulo: "Pedido recebido",
+    descricao: "A lanchonete recebeu o seu pedido.",
+    icone: "🧾",
+  },
+  {
+    chave: "P",
+    titulo: "Em preparação",
+    descricao: "Seu lanche está sendo preparado na cozinha.",
+    icone: "👨‍🍳",
+  },
+  {
+    chave: "E",
+    titulo: "Pronto para retirada",
+    descricao: "Seu pedido já está pronto no balcão!",
+    icone: "🛍️",
+  },
+  {
+    chave: "F",
+    titulo: "Pedido retirado",
+    descricao: "Pedido concluído! Bom apetite.",
+    icone: "✅",
+  },
+];
 
-function calcularDistanciaKm(lat1, lon1, lat2, lon2) {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
-
-function formatarDistancia(km) {
-  if (km == null || isNaN(km)) return null;
-  if (km < 1) {
-    const metros = Math.max(50, Math.round((km * 1000) / 10) * 10);
-    return `${metros} m`;
-  }
-  return `${km.toFixed(1).replace(".", ",")} km`;
-}
-
-function estimarMinutos(km) {
-  if (km == null || isNaN(km)) return null;
-  // Velocidade média urbana de moto (~28 km/h) + 1 min de margem
-  const mins = Math.max(1, Math.round((km / 28) * 60) + 1);
-  return mins;
+function indiceStatus(status) {
+  const s = String(status || "").toUpperCase();
+  if (s === "W" || s === "A") return 0;
+  if (s === "P") return 1;
+  if (s === "E") return 2;
+  if (s === "F") return 3;
+  return 0;
 }
 
 function Rastrear() {
@@ -68,20 +71,17 @@ function Rastrear() {
   const [dados, setDados] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
-  const [mapaPronto, setMapaPronto] = useState(false);
-
-  const mapContainerRef = useRef(null);
-  const mapRef = useRef(null);
-  const motoMarkerRef = useRef(null);
-  const casaMarkerRef = useRef(null);
-  const linhaRotaRef = useRef(null);
-  const ajustouZoomInicialRef = useRef(false);
+  const [atualizadoHora, setAtualizadoHora] = useState("");
 
   const buscarRastreio = useCallback(async () => {
     try {
       const { data } = await api.get(`/pedidos/publico/${id_pedido}/rastrear`);
       setDados(data);
       setErro("");
+      const agora = new Date();
+      setAtualizadoHora(
+        agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      );
     } catch (err) {
       console.error("Erro ao consultar rastreamento:", err);
       setErro("Não foi possível carregar o rastreamento agora.");
@@ -90,176 +90,18 @@ function Rastrear() {
     }
   }, [id_pedido]);
 
-  // Polling a cada 5 segundos enquanto o pedido não estiver expirado
   useEffect(() => {
     buscarRastreio();
-    if (dados?.expirado) return undefined;
-    const timer = setInterval(buscarRastreio, 5000);
+    if (dados?.expirado || dados?.status === "F") return undefined;
+    const timer = setInterval(buscarRastreio, 6000);
     return () => clearInterval(timer);
-  }, [buscarRastreio, dados?.expirado]);
-
-  // Inicializa o mapa Leaflet
-  useEffect(() => {
-    if (!dados || dados.expirado || !mapContainerRef.current) return;
-
-    let cancelado = false;
-    carregarLeaflet()
-      .then((L) => {
-        if (cancelado || !mapContainerRef.current || mapRef.current) return;
-
-        const latInicial =
-          Number(dados.motoboy_lat) ||
-          Number(dados.destino_lat) ||
-          Number(dados.cliente_lat) ||
-          -23.8204;
-        const lngInicial =
-          Number(dados.motoboy_lng) ||
-          Number(dados.destino_lng) ||
-          Number(dados.cliente_lng) ||
-          -47.7118;
-
-        const map = L.map(mapContainerRef.current, {
-          zoomControl: false,
-        }).setView([latInicial, lngInicial], 15);
-
-        const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
-        // maxNativeZoom: acima disso o Leaflet amplia o bloco em vez de pedir
-        // uma imagem que a Esri pode não ter em cidades menores
-        const opcoesEsri = { maxZoom: 19, maxNativeZoom: 17 };
-
-        const satelite = L.layerGroup([
-          L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, {
-            ...opcoesEsri,
-            attribution: "Imagens &copy; Esri",
-          }),
-          // Nomes das ruas
-          L.tileLayer(`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`, opcoesEsri),
-          // Nomes de cidades e bairros
-          L.tileLayer(`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, opcoesEsri),
-        ]);
-
-        const ruas = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          attribution: "&copy; OpenStreetMap",
-          maxZoom: 19,
-        });
-
-        satelite.addTo(map);
-
-        L.control.zoom({ position: "topright" }).addTo(map);
-        L.control
-          .layers({ "Satélite": satelite, "Mapa de Ruas": ruas }, null, { position: "topright" })
-          .addTo(map);
-
-        mapRef.current = map;
-
-        // Recalcula o tamanho do mapa (evita blocos cinzas em iframe/celular)
-        setTimeout(() => {
-          if (mapRef.current === map) map.invalidateSize();
-        }, 200);
-        setMapaPronto(true);
-      })
-      .catch((e) => {
-        console.error("Falha ao carregar mapa:", e);
-      });
-
-    return () => {
-      cancelado = true;
-    };
-  }, [dados]);
-
-  // Limpa o mapa ao desmontar ou quando expirar
-  useEffect(() => {
-    if (dados?.expirado && mapRef.current) {
-      mapRef.current.remove();
-      mapRef.current = null;
-      motoMarkerRef.current = null;
-      casaMarkerRef.current = null;
-      linhaRotaRef.current = null;
-      setMapaPronto(false);
-    }
-  }, [dados?.expirado]);
-
-  // Atualiza os pinos da motinha e do destino no mapa
-  useEffect(() => {
-    if (!mapaPronto || !mapRef.current || !window.L || !dados || dados.expirado) return;
-
-    const L = window.L;
-    const map = mapRef.current;
-
-    const motoLat = Number(dados.motoboy_lat);
-    const motoLng = Number(dados.motoboy_lng);
-    const destLat = Number(dados.destino_lat ?? dados.cliente_lat);
-    const destLng = Number(dados.destino_lng ?? dados.cliente_lng);
-
-    const temMoto = !isNaN(motoLat) && !isNaN(motoLng) && motoLat !== 0 && motoLng !== 0;
-    const temDest = !isNaN(destLat) && !isNaN(destLng) && destLat !== 0 && destLng !== 0;
-
-    const pontos = [];
-
-    if (temMoto) {
-      const motoIcon = L.divIcon({
-        className: "rastrear-pin-moto",
-        html: `<div class="pin-moto-bolha"><span class="pin-moto-pulso"></span><span class="pin-moto-emoji">🏍️</span></div>`,
-        iconSize: [48, 48],
-        iconAnchor: [24, 24],
-      });
-
-      if (!motoMarkerRef.current) {
-        motoMarkerRef.current = L.marker([motoLat, motoLng], { icon: motoIcon }).addTo(map);
-      } else {
-        motoMarkerRef.current.setLatLng([motoLat, motoLng]);
-      }
-      pontos.push([motoLat, motoLng]);
-    }
-
-    if (temDest) {
-      const casaIcon = L.divIcon({
-        className: "rastrear-pin-casa",
-        html: `<div class="pin-casa-bolha">🏠</div>`,
-        iconSize: [40, 40],
-        iconAnchor: [20, 20],
-      });
-
-      if (!casaMarkerRef.current) {
-        casaMarkerRef.current = L.marker([destLat, destLng], { icon: casaIcon }).addTo(map);
-      } else {
-        casaMarkerRef.current.setLatLng([destLat, destLng]);
-      }
-      pontos.push([destLat, destLng]);
-    }
-
-    if (temMoto && temDest) {
-      if (!linhaRotaRef.current) {
-        linhaRotaRef.current = L.polyline(
-          [
-            [motoLat, motoLng],
-            [destLat, destLng],
-          ],
-          { color: "#E84F3D", weight: 4, dashArray: "8, 8", opacity: 0.85 }
-        ).addTo(map);
-      } else {
-        linhaRotaRef.current.setLatLngs([
-          [motoLat, motoLng],
-          [destLat, destLng],
-        ]);
-      }
-    }
-
-    if (!ajustouZoomInicialRef.current && pontos.length > 0) {
-      if (pontos.length === 2) {
-        map.fitBounds(pontos, { padding: [60, 60], maxZoom: 16 });
-      } else {
-        map.setView(pontos[0], 16);
-      }
-      ajustouZoomInicialRef.current = true;
-    }
-  }, [mapaPronto, dados]);
+  }, [buscarRastreio, dados?.expirado, dados?.status]);
 
   if (carregando) {
     return (
       <div className="rastrear-estado-tela">
         <div className="rastrear-spinner"></div>
-        <p>Localizando seu pedido...</p>
+        <p>Consultando andamento do pedido...</p>
       </div>
     );
   }
@@ -277,17 +119,16 @@ function Rastrear() {
     );
   }
 
-  // Tela encerrada quando o pedido foi finalizado ('F') ou cancelado ('C')
   if (dados?.expirado) {
     const cancelado = dados.status === "C";
     return (
       <div className="rastrear-estado-tela">
-        <div className="rastrear-icone-estado">{cancelado ? "❌" : "✅"}</div>
-        <h2>{cancelado ? "Pedido cancelado" : "Entrega concluída!"}</h2>
+        <div className="rastrear-icone-estado">{cancelado ? "❌" : "⏱️"}</div>
+        <h2>{cancelado ? "Pedido cancelado" : "Rastreamento encerrado"}</h2>
         <p>
           {cancelado
-            ? "Este pedido foi cancelado e o rastreamento foi encerrado."
-            : "Seu pedido já foi entregue e o rastreamento ao vivo foi encerrado com segurança."}
+            ? "Este pedido foi cancelado pelo estabelecimento."
+            : "O prazo de acompanhamento deste pedido já foi encerrado."}
         </p>
         {dados.slug && (
           <Link to={`/cardapio_digital/${dados.slug}`} className="rastrear-btn">
@@ -298,74 +139,158 @@ function Rastrear() {
     );
   }
 
-  const motoLat = Number(dados?.motoboy_lat);
-  const motoLng = Number(dados?.motoboy_lng);
-  const destLat = Number(dados?.destino_lat ?? dados?.cliente_lat);
-  const destLng = Number(dados?.destino_lng ?? dados?.cliente_lng);
-
-  const temMoto = !isNaN(motoLat) && !isNaN(motoLng) && motoLat !== 0 && motoLng !== 0;
-  const temDest = !isNaN(destLat) && !isNaN(destLng) && destLat !== 0 && destLng !== 0;
-
-  const distanciaKm = temMoto && temDest ? calcularDistanciaKm(motoLat, motoLng, destLat, destLng) : null;
-  const distanciaTexto = formatarDistancia(distanciaKm);
-  const minutosEstimados = estimarMinutos(distanciaKm);
-
-  const statusTitulo =
-    dados?.status === "E"
-      ? "Seu pedido saiu para entrega!"
-      : dados?.status === "P"
-      ? "Seu pedido está sendo preparado"
-      : "Acompanhando seu pedido";
+  const retirada = String(dados?.local_consumo || "").toUpperCase() === "RETIRADA";
+  const etapas = retirada ? ETAPAS_RETIRADA : ETAPAS_DELIVERY;
+  const etapaAtualIdx = indiceStatus(dados?.status);
+  const etapaAtual = etapas[etapaAtualIdx] || etapas[0];
+  const finalizado = dados?.status === "F";
 
   return (
-    <div className="rastrear-container">
-      <div className="rastrear-topo">
-        <span className="rastrear-pedido-badge">Pedido #{id_pedido}</span>
-        {dados?.estabelecimento && (
-          <span className="rastrear-loja-nome">{dados.estabelecimento}</span>
-        )}
-      </div>
-
-      <div className="rastrear-mapa-wrapper">
-        <div ref={mapContainerRef} className="rastrear-mapa" />
-        {!temMoto && (
-          <div className="rastrear-aviso-gps">
-            Aguardando o sinal de GPS do entregador...
-          </div>
-        )}
-      </div>
-      <div className="rastrear-sheet">
-        <div className="rastrear-sheet-handle" />
-
-        {dados?.outra_entrega_na_frente && (
-          <div className="rastrear-fila-aviso">
-            🛵 O entregador está finalizando uma entrega próxima antes da sua.
-          </div>
-        )}
-
-        <div className="rastrear-status-linha">
+    <div className="correios-page">
+      <div className="correios-wrapper">
+        {/* Cabeçalho */}
+        <header className="correios-header">
           <div>
-            <h2 className="rastrear-titulo">{statusTitulo}</h2>
-            <p className="rastrear-subtitulo">
-              {dados?.motoboy_nome
-                ? `Entregador: ${dados.motoboy_nome}`
-                : "Entregador a caminho"}
+            <span className="correios-loja">{dados?.estabelecimento || "Acompanhamento"}</span>
+            <h1 className="correios-codigo">Pedido #{id_pedido}</h1>
+          </div>
+          <button
+            type="button"
+            className="correios-refresh-btn"
+            onClick={buscarRastreio}
+            title="Atualizar agora"
+          >
+            🔄 Atualizar
+          </button>
+        </header>
+
+        {/* Card de Destaque (Status Atual) */}
+        <section className={`correios-hero ${finalizado ? "is-finalizado" : ""}`}>
+          <div className="correios-hero-icone">{etapaAtual.icone}</div>
+          <div className="correios-hero-info">
+            <span className="correios-hero-tag">
+              {finalizado ? "CONCLUÍDO" : "STATUS ATUAL"}
+            </span>
+            <h2>{etapaAtual.titulo}</h2>
+            <p>
+              {dados?.status === "E" && !retirada && dados?.motoboy_nome
+                ? `Entregador ${dados.motoboy_nome} já saiu com o seu pedido.`
+                : etapaAtual.descricao}
             </p>
           </div>
+        </section>
 
-          {minutosEstimados !== null && (
-            <div className="rastrear-eta-box">
-              <strong>{minutosEstimados} min</strong>
-              <span>{distanciaTexto}</span>
+        {/* Aviso se houver outra entrega antes */}
+        {dados?.outra_entrega_na_frente && !finalizado && (
+          <div className="correios-alerta">
+            🛵 O entregador está fazendo uma parada próxima antes de chegar no seu endereço.
+          </div>
+        )}
+
+        {/* Linha do tempo estilo Correios */}
+        <section className="correios-card">
+          <div className="correios-card-topo">
+            <h3>Movimentações do Pedido</h3>
+            {atualizadoHora && <span className="correios-hora-sync">Atualizado às {atualizadoHora}</span>}
+          </div>
+
+          <div className="correios-timeline">
+            {etapas.map((etapa, idx) => {
+              const concluida = idx < etapaAtualIdx || (finalizado && idx === etapaAtualIdx);
+              const atual = idx === etapaAtualIdx && !finalizado;
+              const pendente = idx > etapaAtualIdx;
+
+              let descCustom = etapa.descricao;
+              if (etapa.chave === "A" && dados?.dt_pedido_fmt) {
+                descCustom = `Recebido em ${dados.dt_pedido_fmt}.`;
+              } else if (etapa.chave === "E" && !retirada && dados?.motoboy_nome && (atual || concluida)) {
+                descCustom = `Saiu com o entregador ${dados.motoboy_nome}.`;
+              }
+
+              return (
+                <div
+                  key={etapa.chave}
+                  className={`correios-step ${concluida ? "is-done" : ""} ${atual ? "is-current" : ""} ${
+                    pendente ? "is-pending" : ""
+                  }`}
+                >
+                  <div className="correios-step-marker">
+                    <div className="correios-dot">{concluida ? "✓" : etapa.icone}</div>
+                    {idx < etapas.length - 1 && <div className="correios-line" />}
+                  </div>
+
+                  <div className="correios-step-body">
+                    <div className="correios-step-head">
+                      <strong>{etapa.titulo}</strong>
+                      {idx === 0 && dados?.hora_pedido && (
+                        <span className="correios-step-time">{dados.hora_pedido}</span>
+                      )}
+                      {atual && <span className="correios-badge-agora">Agora</span>}
+                    </div>
+                    <p>{descCustom}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Detalhes da entrega / resumo */}
+        <section className="correios-card">
+          <h3>Detalhes da Entrega</h3>
+
+          {!retirada && (
+            <div className="correios-info-row">
+              <span className="correios-info-label">📍 Endereço</span>
+              <span className="correios-info-val">
+                {dados?.endereco_entrega || "Não informado"}
+              </span>
             </div>
           )}
-        </div>
 
-        {!temDest && (
-          <div className="rastrear-dica-localizacao">
-            Quer ver o tempo exato até sua porta?{" "}
-            <Link to={`/localizacao/${id_pedido}`}>
-              Enviar minha localização 📍
+          {dados?.motoboy_nome && !retirada && (
+            <div className="correios-info-row">
+              <span className="correios-info-label">🏍️ Entregador</span>
+              <span className="correios-info-val">{dados.motoboy_nome}</span>
+            </div>
+          )}
+
+          {dados?.minutos_estimados && !retirada && !finalizado && (
+            <div className="correios-info-row">
+              <span className="correios-info-label">⏱️ Tempo de trajeto</span>
+              <span className="correios-info-val">
+                ~{dados.minutos_estimados} min ({String(dados.distancia_km).replace(".", ",")} km)
+              </span>
+            </div>
+          )}
+
+          <div className="correios-info-row">
+            <span className="correios-info-label">💳 Pagamento</span>
+            <span className="correios-info-val">{dados?.forma_pagamento || "-"}</span>
+          </div>
+
+          <div className="correios-info-row">
+            <span className="correios-info-label">💰 Total</span>
+            <span className="correios-info-val">
+              {Number(dados?.vl_total || 0).toLocaleString("pt-BR", {
+                style: "currency",
+                currency: "BRL",
+              })}
+            </span>
+          </div>
+
+          {!retirada && !dados?.tem_destino && !finalizado && (
+            <div className="correios-dica-loc">
+              Quer ajudar o motoboy a achar sua casa mais rápido?{" "}
+              <Link to={`/localizacao/${id_pedido}`}>Enviar minha localização 📍</Link>
+            </div>
+          )}
+        </section>
+
+        {dados?.slug && (
+          <div className="correios-footer">
+            <Link to={`/cardapio_digital/${dados.slug}`} className="correios-link-voltar">
+              ← Voltar para {dados.estabelecimento || "o cardápio"}
             </Link>
           </div>
         )}

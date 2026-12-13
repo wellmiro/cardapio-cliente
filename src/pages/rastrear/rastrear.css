@@ -376,3 +376,54 @@
 @keyframes rastrear-spin {
   to { transform: rotate(360deg); }
 }
+
+/* Avaliação */
+.avaliacao-card { text-align: center; }
+
+.rastrear-estado-tela .avaliacao-card {
+  width: 100%;
+  max-width: 420px;
+  margin-top: 20px;
+}
+
+.avaliacao-estrelas { display: flex; justify-content: center; gap: 4px; }
+
+.avaliacao-estrela {
+  background: none;
+  border: none;
+  padding: 2px 6px;
+  font-size: 2.4rem;
+  line-height: 1;
+  color: #d1d5db;
+  cursor: pointer;
+}
+
+.avaliacao-estrelas.is-fixa .avaliacao-estrela { cursor: default; }
+.avaliacao-estrela.is-on { color: #f59e0b; }
+
+.avaliacao-rotulo {
+  margin: 6px 0 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #6b7280;
+}
+
+.avaliacao-texto {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 12px;
+  font: inherit;
+  font-size: 16px;
+  color: #111827;
+  background: #fff;
+  resize: vertical;
+}
+
+.avaliacao-enviar { width: 100%; margin-top: 12px; }
+.avaliacao-enviar:disabled { opacity: 0.5; cursor: not-allowed; }
+.avaliacao-erro { color: #b91c1c; font-size: 0.85rem; margin: 8px 0 0; }
+.rastrear-estado-tela .avaliacao-erro { color: #b91c1c; margin: 8px 0 0; }
+.avaliacao-comentario { margin: 10px 0 0; color: #4b5563; overflow-wrap: anywhere; }
+.rastrear-estado-tela .avaliacao-comentario { margin: 10px 0 0; }

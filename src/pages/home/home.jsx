@@ -6,6 +6,7 @@ import CategoriaBarra from "../../components/categoria-barra/categoria-barra";
 import { CartContext } from "../../contexts/cart-context.jsx";
 import api from "../../services/api.js";
 import { gerarUUID } from "../../utils/uuid.js";
+import AvaliacoesLoja from "./avaliacoes-loja.jsx";
 import "./home.css";
 
 const DIAS_SEMANA = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
@@ -327,6 +328,11 @@ function Home() {
       </div>
 
       <div className={`main-container ${totalItensSacola > 0 ? "com-sacola-flutuante" : ""}`}>
+        {/* Nota média da loja (o selo só aparece quando há avaliação) */}
+        <div style={{ display: "flex", justifyContent: "flex-start", marginBottom: 12 }}>
+          <AvaliacoesLoja slug={id} />
+        </div>
+
         {Object.entries(produtosPorCategoria).length > 0 ? (
           Object.entries(produtosPorCategoria).map(([categoria, listaProdutos]) => (
             <div key={categoria} id={categoria} className="category-section">
@@ -377,5 +383,3 @@ function Home() {
 }
 
 export default Home;
-
-// re

@@ -8,7 +8,6 @@ const INTERVALO_MS = 3000;
 function formatarTelefone(tel) {
   if (!tel) return "";
   let d = String(tel).replace(/\D/g, "");
-  // remove sufixo tipo "@c.us" já tratado pelo replace; mantém só dígitos
   let ddi = "";
   if (d.startsWith("55") && d.length >= 12) {
     ddi = "+55 ";
@@ -24,8 +23,8 @@ function srcQr(qr) {
   return qr.startsWith("data:") ? qr : `data:image/png;base64,${qr}`;
 }
 
-function Whatsapp() {
-  const { slug } = useParams();
+function CartaoWhatsApp({ slug, slot, titulo, subtitulo, iniciarAutomatico = true }) {
+  const [ativo, setAtivo] = useState(iniciarAutomatico);
   const [status, setStatus] = useState("DESCONECTADO");
   const [qr, setQr] = useState("");
   const [telefone, setTelefone] = useState("");
@@ -34,35 +33,36 @@ function Whatsapp() {
 
   const consultar = useCallback(async () => {
     try {
-      const { data } = await api.get(`/whatsapp/publico/${slug}/status`);
+      const { data } = await api.get(`/whatsapp/publico/${slug}/status?slot=${slot}`);
       setStatus(data.status || "DESCONECTADO");
       setQr(data.qr_base64 || "");
       setTelefone(data.telefone || "");
       setErroRede(false);
     } catch (err) {
-      console.error("Erro ao consultar status do WhatsApp", err);
+      console.error(`Erro ao consultar status do WhatsApp (slot ${slot})`, err);
       setErroRede(true);
     }
-  }, [slug]);
+  }, [slug, slot]);
 
-  // Consulta ao abrir e a cada 3s enquanto NÃO estiver conectado
   useEffect(() => {
+    if (!ativo) return undefined;
     consultar();
     if (status === "CONECTADO") return undefined;
     const timer = setInterval(consultar, INTERVALO_MS);
     return () => clearInterval(timer);
-  }, [consultar, status]);
+  }, [ativo, consultar, status]);
 
   async function desconectar() {
-    if (!window.confirm("Tem certeza que deseja desconectar o aparelho? O robô deixará de enviar mensagens até você conectar de novo.")) {
+    if (!window.confirm(`Tem certeza que deseja desconectar o ${titulo}?`)) {
       return;
     }
     try {
       setDesconectando(true);
-      await api.post(`/whatsapp/publico/${slug}/desconectar`);
+      await api.post(`/whatsapp/publico/${slug}/desconectar?slot=${slot}`);
       setStatus("DESCONECTADO");
       setQr("");
       setTelefone("");
+      if (slot === 2) setAtivo(false);
     } catch (err) {
       console.error("Erro ao desconectar", err);
       alert("Não foi possível desconectar agora. Tente novamente.");
@@ -72,47 +72,88 @@ function Whatsapp() {
   }
 
   return (
+    <div className="wpp-card">
+      <h2 className="wpp-titulo">{titulo}</h2>
+      <p className="wpp-subtitulo">{subtitulo}</p>
+
+      {!ativo && status !== "CONECTADO" && (
+        <div className="wpp-inativo">
+          <p>Opcional: conecte o segundo celular da loja para que os clientes dele também caiam direto no PDV.</p>
+          <button
+            type="button"
+            className="wpp-btn-conectar"
+            onClick={() => setAtivo(true)}
+          >
+            Conectar 2º WhatsApp
+          </button>
+        </div>
+      )}
+
+      {(ativo || status === "CONECTADO") && (
+        <>
+          {status === "CONECTADO" && (
+            <div className="wpp-conectado">
+              <div className="wpp-conectado-titulo">WhatsApp Conectado ✅</div>
+              {telefone && <div className="wpp-conectado-numero">{formatarTelefone(telefone)}</div>}
+              <button
+                type="button"
+                className="wpp-btn-desconectar"
+                onClick={desconectar}
+                disabled={desconectando}
+              >
+                {desconectando ? "Desconectando..." : "Desconectar aparelho"}
+              </button>
+            </div>
+          )}
+
+          {status === "AGUARDANDO_QR" && qr && (
+            <div className="wpp-qr-bloco">
+              <img className="wpp-qr" src={srcQr(qr)} alt={`QR Code ${titulo}`} />
+              <ol className="wpp-passos">
+                <li>Abra o <strong>{titulo}</strong> no celular</li>
+                <li>Toque em <strong>Aparelhos conectados</strong></li>
+                <li>Toque em <strong>Conectar um aparelho</strong></li>
+                <li>Aponte a câmera para o <strong>QR Code</strong></li>
+              </ol>
+            </div>
+          )}
+
+          {(status === "DESCONECTADO" || (status === "AGUARDANDO_QR" && !qr)) && (
+            <div className="wpp-aguarde">
+              <div className="wpp-spinner"></div>
+              <p>Gerando QR Code, aguarde...</p>
+            </div>
+          )}
+
+          {erroRede && status !== "CONECTADO" && (
+            <p className="wpp-erro">Sem conexão com o servidor. Tentando novamente...</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Whatsapp() {
+  const { slug } = useParams();
+
+  return (
     <div className="wpp-page">
-      <div className="wpp-card">
-        <h1 className="wpp-titulo">Robô do WhatsApp</h1>
-
-        {status === "CONECTADO" && (
-          <div className="wpp-conectado">
-            <div className="wpp-conectado-titulo">WhatsApp Conectado ✅</div>
-            {telefone && <div className="wpp-conectado-numero">{formatarTelefone(telefone)}</div>}
-            <button
-              type="button"
-              className="wpp-btn-desconectar"
-              onClick={desconectar}
-              disabled={desconectando}
-            >
-              {desconectando ? "Desconectando..." : "Desconectar aparelho"}
-            </button>
-          </div>
-        )}
-
-        {status === "AGUARDANDO_QR" && qr && (
-          <div className="wpp-qr-bloco">
-            <img className="wpp-qr" src={srcQr(qr)} alt="QR Code para conectar o WhatsApp" />
-            <ol className="wpp-passos">
-              <li>Abra o <strong>WhatsApp da loja</strong></li>
-              <li>Toque em <strong>Aparelhos conectados</strong></li>
-              <li>Toque em <strong>Conectar um aparelho</strong></li>
-              <li>Aponte a câmera para o <strong>QR Code</strong></li>
-            </ol>
-          </div>
-        )}
-
-        {(status === "DESCONECTADO" || (status === "AGUARDANDO_QR" && !qr)) && (
-          <div className="wpp-aguarde">
-            <div className="wpp-spinner"></div>
-            <p>Gerando QR Code, aguarde...</p>
-          </div>
-        )}
-
-        {erroRede && status !== "CONECTADO" && (
-          <p className="wpp-erro">Sem conexão com o servidor. Tentando novamente...</p>
-        )}
+      <div className="wpp-grid">
+        <CartaoWhatsApp
+          slug={slug}
+          slot={1}
+          titulo="WhatsApp 1 (Principal)"
+          subtitulo="Número principal de atendimento e robô"
+          iniciarAutomatico={true}
+        />
+        <CartaoWhatsApp
+          slug={slug}
+          slot={2}
+          titulo="WhatsApp 2 (Secundário)"
+          subtitulo="Segundo aparelho da loja (agenda unificada no PDV)"
+          iniciarAutomatico={false}
+        />
       </div>
     </div>
   );

@@ -450,11 +450,41 @@ function BrindeResumo({ fone, subtotal }) {
     }, [resta]);
 
     if (!brinde) return null;
-    if (brinde.motivo === "telefone") {
-        return <div className="brinde-box aviso">O brinde vale só para o mesmo WhatsApp que recebeu o link.</div>;
-    }
 
     const dinheiro = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    const { feitos, faltam, meta, fase } = brinde;
+    const placar = feitos != null && (
+        <div className="brinde-box">
+            <div className="brinde-linha">
+                <span>Seus pedidos pelo Cardápio Digital</span>
+                <span>{feitos}/{meta}</span>
+            </div>
+            <div
+                className="brinde-barra"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={meta}
+                aria-valuenow={feitos}
+            >
+                <div style={{ width: `${(feitos / meta) * 100}%` }} />
+            </div>
+            <small>
+                {faltam > 0
+                    ? `Você já fez ${feitos} de ${meta} pedidos pelo Cardápio Digital — faltam ${faltam} para o próximo presente!`
+                    : `Você completou ${meta} pedidos pelo Cardápio Digital e já tem direito ao presente!`}
+                {fase === "boas_vindas" && " Seus 3 primeiros pedidos também têm presente de boas-vindas."}
+            </small>
+        </div>
+    );
+
+    if (brinde.motivo === "telefone") {
+        return (
+            <>
+                <div className="brinde-box aviso">O brinde vale só para o mesmo WhatsApp que recebeu o link.</div>
+                {placar}
+            </>
+        );
+    }
 
     if (brinde.valido && resta > 0) {
         const falta = Math.max(0, Number(brinde.minimo) - Number(subtotal));
@@ -462,27 +492,25 @@ function BrindeResumo({ fone, subtotal }) {
         const progresso = brinde.minimo > 0 ? Math.min(100, (Number(subtotal) / brinde.minimo) * 100) : 100;
         const relogio = `${Math.floor(resta / 60)}:${String(resta % 60).padStart(2, "0")}`;
         return (
-            <div className={`brinde-box ${liberado ? "" : "aviso"}`}>
-                <div className="brinde-linha">
-                    <span>🎁 1x {brinde.nome}</span>
-                    <span><s>{dinheiro(brinde.preco)}</s> <strong>{liberado ? "Grátis" : ""}</strong></span>
+            <>
+                <div className={`brinde-box ${liberado ? "" : "aviso"}`}>
+                    <div className="brinde-linha">
+                        <span>🎁 1x {brinde.nome}</span>
+                        <span><s>{dinheiro(brinde.preco)}</s> <strong>{liberado ? "Grátis" : ""}</strong></span>
+                    </div>
+                    <div className="brinde-barra"><div style={{ width: `${progresso}%` }} /></div>
+                    <small>
+                        {liberado
+                            ? "Brinde garantido!"
+                            : `Gaste ${dinheiro(brinde.minimo)} em produtos: faltam ${dinheiro(falta)} para ganhar.`} Finalize em {relogio}.
+                    </small>
                 </div>
-                <div className="brinde-barra"><div style={{ width: `${progresso}%` }} /></div>
-                <small>
-                    {liberado ? "Brinde garantido!" : `Faltam ${dinheiro(falta)} para ganhar.`} Finalize em {relogio}.
-                </small>
-            </div>
+                {placar}
+            </>
         );
     }
 
-    if (brinde.faltam > 0) {
-        return (
-            <div className="brinde-box">
-                <small>🎁 Faltam {brinde.faltam} pedido(s) pelo Cardápio Digital para o seu próximo presente surpresa!</small>
-            </div>
-        );
-    }
-    return null;
+    return placar || null;
 }
 
 const MSG_CONFIRMAR_PINO = "Olhe o mapa de satélite, arraste até o pino ficar na frente da sua casa ou porteira e toque em \"📍 Confirmar este ponto no mapa\".";
@@ -520,14 +548,42 @@ function OfertaSacola({ idEstabelecimento, nome, fone, cartItems, subtotal, disa
     if (!oferta) return null;
     const comDesconto = oferta.tipo_oferta === "DESCONTO_20";
 
+    if (!comDesconto) {
+        return (
+            <div className="oferta-box">
+                <p>
+                    ⚡ Gaste <strong>{fmt(oferta.meta)}</strong> e ganhe seu brinde. Faltam <strong>{fmt(oferta.falta_valor)}</strong>, que tal um destes?
+                </p>
+                {(oferta.sugestoes || []).map(s => (
+                    <button
+                        key={s.id_produto}
+                        type="button"
+                        className="oferta-btn"
+                        style={{ marginTop: 8 }}
+                        disabled={disabled}
+                        onClick={() => {
+                            setOferta(null);
+                            onAdicionar({
+                                ...oferta, ...s,
+                                tipo_oferta: s.oferta || oferta.tipo_oferta,
+                                preco_original: s.preco,
+                                preco_final: s.preco_final
+                            });
+                        }}
+                    >
+                        + {s.nome} · {fmt(s.preco_final)}
+                        {s.oferta && <> <s style={{ opacity: 0.7 }}>{fmt(s.preco)}</s> (10% OFF)</>}
+                        {s.fecha ? " · libera o brinde" : ""}
+                    </button>
+                ))}
+            </div>
+        );
+    }
+
     return (
-        <div className={`oferta-box ${comDesconto ? "desconto" : ""}`}>
+        <div className="oferta-box desconto">
             <p>
-                {comDesconto ? (
-                    <>🔥 Oferta exclusiva pra você! Adicione <strong>{oferta.nome}</strong> com <strong>20% OFF</strong> (de <s>{fmt(oferta.preco_original)}</s> por <strong>{fmt(oferta.preco_final)}</strong>)</>
-                ) : (
-                    <>⚡ Faltam só <strong>{fmt(oferta.falta_valor)}</strong> {oferta.libera_brinde ? "para bater a meta e liberar seu brinde!" : `para completar ${fmt(oferta.meta)}.`} Adicione <strong>{oferta.nome}</strong> por <strong>{fmt(oferta.preco_final)}</strong></>
-                )}
+                🔥 Oferta exclusiva pra você! Adicione <strong>{oferta.nome}</strong> com <strong>20% OFF</strong> (de <s>{fmt(oferta.preco_original)}</s> por <strong>{fmt(oferta.preco_final)}</strong>)
             </p>
             <button
                 type="button"
@@ -535,7 +591,7 @@ function OfertaSacola({ idEstabelecimento, nome, fone, cartItems, subtotal, disa
                 disabled={disabled}
                 onClick={() => { setOferta(null); onAdicionar(oferta); }}
             >
-                {comDesconto ? "+ Adicionar com 20% OFF" : oferta.libera_brinde ? "+ Adicionar e liberar brinde" : "+ Adicionar ao pedido"}
+                + Adicionar com 20% OFF
             </button>
         </div>
     );
@@ -1604,6 +1660,7 @@ function CheckoutInterno() {
     function adicionarOferta(oferta) {
         if (envioEmAndamentoRef.current) return;
         const comDesconto = oferta.tipo_oferta === "DESCONTO_20";
+        const favorito = oferta.tipo_oferta === "DESCONTO_10";
         AddItemCart({
             id: oferta.id_produto,
             id_produto: oferta.id_produto,
@@ -1612,28 +1669,35 @@ function CheckoutInterno() {
             preco_original: Number(oferta.preco_original),
             qtd: 1,
             adicionais: [],
-            observacao: comDesconto ? OFERTA_OBS : "",
+            observacao: comDesconto ? OFERTA_OBS : favorito ? "OFERTA 10% OFF" : "",
             obs_cliente: "",
-            oferta: comDesconto ? oferta.tipo_oferta : undefined
+            oferta: comDesconto || favorito ? oferta.tipo_oferta : undefined,
+            oferta_meta: favorito ? Number(oferta.meta) : undefined
         });
     }
 
     // Se o cliente tirar itens e o restante ficar abaixo de R$ 45, o promocional volta ao preço normal
     useEffect(() => {
         if (envioEmAndamentoRef.current || pedidoBloqueado) return;
-        if (!cartItems.some(i => i.oferta)) return;
+        const promo = cartItems.find(i => i.oferta);
+        if (!promo) return;
 
-        const base = cartItems
-            .filter(i => !i.oferta)
-            .reduce((acc, i) => acc + Number(i.preco ?? i.valor ?? 0) * Number(i.qtd ?? 1), 0);
-        if (Math.round(base * 100) >= 4500) return;
+        const soma = (lista) => lista.reduce((acc, i) => acc + Number(i.preco ?? i.valor ?? 0) * Number(i.qtd ?? 1), 0);
+        const favorito = promo.oferta === "DESCONTO_10";
+        // 20%: R$ 45 em outros itens. 10% no favorito: sacola inteira precisa bater a meta do brinde
+        const valido = favorito
+            ? Math.round(soma(cartItems) * 100) >= Math.round(Number(promo.oferta_meta || 0) * 100)
+            : Math.round(soma(cartItems.filter(i => !i.oferta)) * 100) >= 4500;
+        if (valido) return;
 
         const novos = cartItems.map(i => i.oferta
             ? { ...i, preco: i.preco_original, oferta: undefined, observacao: "" }
             : i);
         setCartItems(novos);
-        setTotalCart(novos.reduce((acc, i) => acc + Number(i.preco ?? i.valor ?? 0) * Number(i.qtd ?? 1), 0));
-        alerta("O desconto de 20% vale com pelo menos R$ 45,00 em outros itens. O item voltou ao preço normal.");
+        setTotalCart(soma(novos));
+        alerta(favorito
+            ? "O desconto de 10% vale só com a sacola no valor do brinde. O item voltou ao preço normal."
+            : "O desconto de 20% vale com pelo menos R$ 45,00 em outros itens. O item voltou ao preço normal.");
     }, [cartItems, pedidoBloqueado]);
 
     function validarStep1() {
@@ -1970,6 +2034,7 @@ function CheckoutInterno() {
                 const pixRes = await api.post("/pix/gerar", {
                     id_pedido: 0,
                     slug: slugAtual,
+                    fone_cliente: fone,
                     id_estabelecimento: idEstabelecimento,
                     transaction_amount: vlTotalFinal,
                     itens: itensPedido,
@@ -2733,7 +2798,7 @@ function CheckoutInterno() {
                                                         <p key={ri} className="revisao-obs">SEM {String(r).toUpperCase()}</p>
                                                     ))}
 
-                                                    {item.oferta && <p className="revisao-obs">🔥 20% OFF aplicado</p>}
+                                                    {item.oferta && <p className="revisao-obs">🔥 {item.oferta === "DESCONTO_10" ? "10" : "20"}% OFF aplicado</p>}
 
                                                     {(() => {
                                                         const obsCliente = item.obs_cliente !== undefined

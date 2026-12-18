@@ -508,6 +508,7 @@ function CheckoutInterno() {
     const [endereco, setEndereco] = useState("");
     const [numero, setNumero] = useState("");
     const [complemento, setComplemento] = useState("");
+    const [semComplemento, setSemComplemento] = useState(false); // casa/sem complemento: cliente confirma que não tem
     const [bairro, setBairro] = useState("");
     const [cidade, setCidade] = useState("");
     const [uf, setUf] = useState("");
@@ -932,7 +933,7 @@ function CheckoutInterno() {
     function limparCamposEndereco() {
         enderecoSalvoRef.current = null;
         setEnderecoSalvoId(null);
-        setEndereco(""); setNumero(""); setComplemento(""); setBairro("");
+        setEndereco(""); setNumero(""); setComplemento(""); setSemComplemento(false); setBairro("");
         setCidade(""); setUf(""); setReferencia(""); setEnderecoBusca("");
         setEnderecoConfirmado(false);
         setPinoConfirmado(false);
@@ -998,7 +999,7 @@ function CheckoutInterno() {
         setEnderecoSalvoId(item.id_endereco);
         setEndereco(item.endereco || ENDERECO_RURAL_PADRAO);
         setNumero(item.numero || "");
-        setComplemento("");
+        setComplemento(""); setSemComplemento(false);
         setBairro(item.bairro || "");
         setCidade(item.cidade || "");
         setUf(item.uf || "");
@@ -1081,7 +1082,7 @@ function CheckoutInterno() {
             if (enderecoSalvoRef.current) {
                 enderecoSalvoRef.current = null;
                 setEnderecoSalvoId(null);
-                setNumero(""); setComplemento(""); setReferencia("");
+                setNumero(""); setComplemento(""); setSemComplemento(false); setReferencia("");
             }
 
             // sem pino manual: o local já fica confirmado
@@ -1554,6 +1555,16 @@ function CheckoutInterno() {
 
         if (!uf.trim()) {
             alerta("Informe o estado.");
+            return false;
+        }
+
+        if (!complemento.trim() && !semComplemento) {
+            alerta("Informe o complemento (apto, bloco, casa dos fundos...) ou toque em \"Sem complemento\".");
+            return false;
+        }
+
+        if (referencia.trim().length < 3) {
+            alerta("Informe um ponto de referência para o entregador achar fácil (ex: portão azul, perto do mercado).");
             return false;
         }
 
@@ -2413,16 +2424,26 @@ function CheckoutInterno() {
                         </div>
 
                         <div className="input-group espacamento-top">
-                            <label>Complemento (opcional)</label>
-                            <input
-                                value={complemento}
-                                onChange={e => setComplemento(e.target.value)}
-                                placeholder="Apto, bloco, casa dos fundos..."
-                            />
+                            <label>Complemento <span className="obrig">*</span></label>
+                            <div className="numero-wrap">
+                                <input
+                                    value={complemento}
+                                    onChange={e => { setComplemento(e.target.value); if (e.target.value) setSemComplemento(false); }}
+                                    placeholder="Apto, bloco, casa dos fundos..."
+                                    disabled={semComplemento}
+                                />
+                                <button
+                                    type="button"
+                                    className={`btn-sem-numero ${semComplemento ? "ativo" : ""}`}
+                                    onClick={() => { setSemComplemento(v => !v); setComplemento(""); }}
+                                >
+                                    Sem complemento
+                                </button>
+                            </div>
                         </div>
 
                         <div className="input-group espacamento-top">
-                            <label>Ponto de Referência (opcional)</label>
+                            <label>Ponto de Referência <span className="obrig">*</span></label>
                             <input
                                 value={referencia}
                                 onChange={e => setReferencia(e.target.value)}

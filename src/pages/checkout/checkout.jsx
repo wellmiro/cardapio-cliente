@@ -232,7 +232,6 @@ function BrindeResumo({ fone, subtotal }) {
                 {faltam > 0
                     ? `Você já fez ${feitos} de ${meta} pedidos pelo Cardápio Digital — faltam ${faltam} para o próximo presente!`
                     : `Você completou ${meta} pedidos pelo Cardápio Digital e já tem direito ao presente!`}
-                {fase === "boas_vindas" && " Seus 3 primeiros pedidos também têm presente de boas-vindas."}
             </small>
         </div>
     );
@@ -275,7 +274,7 @@ function BrindeResumo({ fone, subtotal }) {
 
 const MSG_INFORMAR_LOCAL = "Toque em \"📍 Buscar minha localização\" ou procure seu endereço, CEP ou link para calcularmos a entrega.";
 
-const OFERTA_OBS = "OFERTA 20% OFF";
+const OFERTA_OBS = "OFERTA 10% OFF";
 
 // Oferta na sacola (order bump). Se a rota falhar, simplesmente não aparece.
 function OfertaSacola({ idEstabelecimento, nome, fone, cartItems, subtotal, disabled, onAdicionar }) {
@@ -306,7 +305,7 @@ function OfertaSacola({ idEstabelecimento, nome, fone, cartItems, subtotal, disa
     }, [idEstabelecimento, nome, fone, cartItems, subtotal]);
 
     if (!oferta) return null;
-    const comDesconto = oferta.tipo_oferta === "DESCONTO_20";
+    const comDesconto = oferta.tipo_oferta === "DESCONTO_BUMP";
 
     if (!comDesconto) {
         return (
@@ -343,7 +342,7 @@ function OfertaSacola({ idEstabelecimento, nome, fone, cartItems, subtotal, disa
     return (
         <div className="oferta-box desconto">
             <p>
-                🔥 Oferta exclusiva pra você! Adicione <strong>{oferta.nome}</strong> com <strong>20% OFF</strong> (de <s>{fmt(oferta.preco_original)}</s> por <strong>{fmt(oferta.preco_final)}</strong>)
+                🔥 Oferta exclusiva pra você! Adicione <strong>{oferta.nome}</strong> com <strong>10% OFF</strong> (de <s>{fmt(oferta.preco_original)}</s> por <strong>{fmt(oferta.preco_final)}</strong>)
             </p>
             <button
                 type="button"
@@ -351,7 +350,7 @@ function OfertaSacola({ idEstabelecimento, nome, fone, cartItems, subtotal, disa
                 disabled={disabled}
                 onClick={() => { setOferta(null); onAdicionar(oferta); }}
             >
-                + Adicionar com 20% OFF
+                + Adicionar com 10% OFF
             </button>
         </div>
     );
@@ -1344,6 +1343,7 @@ function CheckoutInterno() {
             gpsEmAndamentoRef.current = true;
             setObtendoGps(true);
             let finalizado = false;
+            let tentouFallback = false;
 
             const liberar = () => {
                 gpsEmAndamentoRef.current = false;
@@ -1385,11 +1385,26 @@ function CheckoutInterno() {
 
             const aoErrar = (err) => {
                 if (finalizado) return;
+                const codigo = err && err.code;
+
+                // GPS de alta precisão sem sinal/timeout (2 ou 3): tenta uma vez por rede/Wi-Fi antes de avisar o cliente
+                if ((codigo === 2 || codigo === 3) && !tentouFallback) {
+                    tentouFallback = true;
+                    try {
+                        navigator.geolocation.getCurrentPosition(aoSucesso, aoErrar, {
+                            enableHighAccuracy: false,
+                            timeout: 10000,
+                            maximumAge: 30000
+                        });
+                        return;
+                    } catch (e) {
+                        console.error("Erro ao chamar geolocation (fallback)", e);
+                    }
+                }
+
                 finalizado = true;
                 clearTimeout(vigia);
                 liberar();
-
-                const codigo = err && err.code;
 
                 if (codigo === 1) {
                     alerta("A permissão de localização foi negada. Libere a localização nas configurações do navegador ou " + MSG_MANUAL.charAt(0).toLowerCase() + MSG_MANUAL.slice(1));
@@ -1403,11 +1418,11 @@ function CheckoutInterno() {
             };
 
             try {
-                // enableHighAccuracy: false => usa rede/Wi-Fi e funciona em aparelhos antigos ou sem GPS preciso
+                // 1ª tentativa: GPS real (precisão máxima, importante em sítio/estrada rural); o fallback por rede fica no aoErrar
                 navigator.geolocation.getCurrentPosition(aoSucesso, aoErrar, {
-                    enableHighAccuracy: false,
-                    timeout: 20000,
-                    maximumAge: 60000
+                    enableHighAccuracy: true,
+                    timeout: 12000,
+                    maximumAge: 0
                 });
             } catch (e) {
                 finalizado = true;
@@ -1426,7 +1441,7 @@ function CheckoutInterno() {
 
     function adicionarOferta(oferta) {
         if (envioEmAndamentoRef.current) return;
-        const comDesconto = oferta.tipo_oferta === "DESCONTO_20";
+        const comDesconto = oferta.tipo_oferta === "DESCONTO_BUMP";
         const favorito = oferta.tipo_oferta === "DESCONTO_10";
         AddItemCart({
             id: oferta.id_produto,
@@ -1451,7 +1466,7 @@ function CheckoutInterno() {
 
         const soma = (lista) => lista.reduce((acc, i) => acc + Number(i.preco ?? i.valor ?? 0) * Number(i.qtd ?? 1), 0);
         const favorito = promo.oferta === "DESCONTO_10";
-        // 20%: R$ 45 em outros itens. 10% no favorito: sacola inteira precisa bater a meta do brinde
+        // oferta exclusiva (10%): R$ 45 em outros itens. 10% no favorito: sacola inteira precisa bater a meta do brinde
         const valido = favorito
             ? Math.round(soma(cartItems) * 100) >= Math.round(Number(promo.oferta_meta || 0) * 100)
             : Math.round(soma(cartItems.filter(i => !i.oferta)) * 100) >= 4500;
@@ -1464,7 +1479,7 @@ function CheckoutInterno() {
         setTotalCart(soma(novos));
         alerta(favorito
             ? "O desconto de 10% vale só com a sacola no valor do brinde. O item voltou ao preço normal."
-            : "O desconto de 20% vale com pelo menos R$ 45,00 em outros itens. O item voltou ao preço normal.");
+            : "O desconto de 10% vale com pelo menos R$ 45,00 em outros itens. O item voltou ao preço normal.");
     }, [cartItems, pedidoBloqueado]);
 
     function validarStep1() {
@@ -2587,7 +2602,7 @@ function CheckoutInterno() {
                                                         <p key={ri} className="revisao-obs">SEM {String(r).toUpperCase()}</p>
                                                     ))}
 
-                                                    {item.oferta && <p className="revisao-obs">🔥 {item.oferta === "DESCONTO_10" ? "10" : "20"}% OFF aplicado</p>}
+                                                    {item.oferta && <p className="revisao-obs">🔥 10% OFF aplicado</p>}
 
                                                     {(() => {
                                                         const obsCliente = item.obs_cliente !== undefined

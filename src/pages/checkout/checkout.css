@@ -191,57 +191,6 @@
 
 .espacamento-top { margin-top: 14px; }
 
-/* ===== MAPA ===== */
-.mapa-container {
-    height: 260px;
-    width: 100%;
-    border-radius: 12px;
-    overflow: hidden;
-    border: 2px solid #eee;
-}
-
-.leaflet-container { width: 100%; height: 100%; }
-
-.mapa-carregando {
-  height: 100%;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #888;
-  font-size: 14px;
-}
-
-.mapa-vazio {
-  height: 100%;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 20px;
-  color: #888;
-  font-size: 14px;
-  background: #f5f5f5;
-  border-radius: 8px;
-}
-
-.mapa-overlay-vazio {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 20px;
-  color: #555;
-  font-size: 14px;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(1px);
-  z-index: 500;
-  pointer-events: none;
-}
-
 /* ===== SUGESTÕES DE ENDEREÇO ===== */
 .sugestoes-lista {
   position: absolute;
@@ -598,29 +547,57 @@
 }
 
 /* ===== BOTÃO GPS (ENTREGA) ===== */
+.gps-destaque {
+    margin: 4px 0 18px;
+    padding: 14px;
+    border-radius: 16px;
+    background: #f0fdf4;
+    border: 2px solid #16a34a;
+}
+
 .btn-gps-localizacao {
     width: 100%;
-    padding: 15px;
-    border-radius: 12px;
+    min-height: 76px;
+    padding: 16px 14px;
+    border-radius: 14px;
     border: none;
-    background: #16a34a;
+    background: #15803d;
     color: #fff;
-    font-weight: 800;
-    font-size: 0.95rem;
     font-family: 'Nunito', sans-serif;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    box-shadow: 0 4px 12px rgba(22, 163, 74, 0.28);
+    text-align: center;
+    box-shadow: 0 6px 16px rgba(21, 128, 61, 0.35);
     transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+    -webkit-tap-highlight-color: transparent;
 }
 
-.btn-gps-localizacao:hover { background: #15803d; }
+.btn-gps-conteudo {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.btn-gps-titulo {
+    font-size: 1.15rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.btn-gps-subtitulo {
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1.3;
+    opacity: 0.95;
+}
+
+.btn-gps-localizacao:hover { background: #166534; }
 .btn-gps-localizacao:active { transform: scale(0.98); }
 .btn-gps-localizacao:disabled {
-    background: #9ca3af;
+    background: #6b7280;
     box-shadow: none;
     cursor: not-allowed;
     transform: none;
@@ -631,6 +608,42 @@
     color: #666;
     text-align: center;
     margin-top: 6px;
+}
+
+/* separador entre o GPS e as outras formas de informar o local */
+.loc-ou {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 6px 0 14px;
+    color: #6b7280;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+.loc-ou::before,
+.loc-ou::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: #e5e7eb;
+}
+
+/* aviso de local encontrado + destaque do campo Nº */
+.loc-sucesso {
+    margin: 10px 0 14px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #f0fdf4;
+    border: 1px solid #86efac;
+    color: #14532d;
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+input.input-destaque {
+    border-color: #ea580c !important;
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.18);
 }
 
 /* ===== NÚMERO + S/N ===== */
@@ -709,69 +722,6 @@
     color: #fff;
 }
 
-/* ===== MAPA (padrão Uber / iFood: pino fixo no centro, o cliente arrasta o mapa) ===== */
-.mapa-container {
-    height: 340px;
-    position: relative;
-}
-
-@media (max-width: 600px) {
-    .mapa-container {
-        height: 62vh;
-        min-height: 360px;
-        max-height: 560px;
-    }
-}
-
-/* botões de zoom maiores para o toque */
-.mapa-container .leaflet-touch .leaflet-bar a,
-.mapa-container .leaflet-bar a {
-    width: 40px;
-    height: 40px;
-    line-height: 40px;
-    font-size: 20px;
-}
-
-/* pino parado no centro; a ponta do pino fica exatamente no centro do mapa */
-.mapa-pino-central {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 25px;
-    height: 41px;
-    margin-left: -12px;
-    margin-top: -41px;
-    z-index: 600;
-    pointer-events: none;
-}
-
-.mapa-pino-central img {
-    width: 25px;
-    height: 41px;
-    display: block;
-    user-select: none;
-    -webkit-user-drag: none;
-}
-
-.mapa-dica {
-    position: absolute;
-    left: 50%;
-    bottom: 14px;
-    transform: translateX(-50%);
-    background: rgba(26, 32, 44, 0.88);
-    color: #fff;
-    font-size: 0.82rem;
-    font-weight: 700;
-    padding: 8px 14px;
-    border-radius: 20px;
-    z-index: 600;
-    pointer-events: none;
-    width: max-content;
-    max-width: 82%;
-    text-align: center;
-    line-height: 1.35;
-}
-
 .btn-cancelar-pix:disabled {
     opacity: 0.6;
     cursor: not-allowed;
@@ -805,103 +755,13 @@
     color: #E84F3D;
 }
 
-.alerta-pino-obrigatorio {
-    background: #fff8e1;
-    border: 1.5px solid #ffb300;
-    border-radius: 10px;
-    padding: 10px 12px;
-    font-size: 0.82rem;
-    font-weight: 700;
-    color: #795548;
-    margin-bottom: 10px;
-}
-
-.alerta-pino-ok {
-    background: #e8f5e9;
-    border: 1.5px solid #66bb6a;
-    border-radius: 10px;
-    padding: 10px 12px;
-    font-size: 0.82rem;
-    font-weight: 700;
-    color: #1b5e20;
-    margin-bottom: 10px;
-}
-
 .input-travado {
     background: #f3f4f6 !important;
     color: #555 !important;
     cursor: not-allowed;
 }
 
-/* destaque do mapa: laranja enquanto falta confirmar, verde depois */
-.mapa-container { border: 3px solid #ea580c; }
-.mapa-container.confirmado { border-color: #2e7d32; }
 
-.btn-confirmar-pino {
-    display: block;
-    width: 100%;
-    min-height: 56px;
-    margin-top: 10px;
-    padding: 16px 14px;
-    border: 2px solid #c2410c;
-    border-radius: 12px;
-    background: #c2410c;
-    color: #fff;
-    font-family: 'Nunito', sans-serif;
-    font-size: 1.02rem;
-    font-weight: 800;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-}
-.btn-confirmar-pino:active { transform: scale(0.98); }
-.btn-confirmar-pino.confirmado {
-    border-color: #2e7d32;
-    background: #e8f5e9;
-    color: #1b5e20;
-}
-
-/* botão flutuante Mapa / Satélite (substitui o LayersControl do Leaflet) */
-.mapa-btn-camada {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    z-index: 700;
-    min-height: 40px;
-    padding: 8px 14px;
-    border: 2px solid rgba(0, 0, 0, 0.2);
-    border-radius: 10px;
-    background: #fff;
-    color: #1a202c;
-    font-size: 0.85rem;
-    font-weight: 700;
-    cursor: pointer;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
-    -webkit-tap-highlight-color: transparent;
-}
-
-.mapa-btn-camada:active {
-    transform: scale(0.97);
-}
-
-/* fallback quando o mapa falha */
-.mapa-erro {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    padding: 16px;
-    text-align: center;
-    background: #f7f7f7;
-    font-size: 0.9rem;
-}
-
-.mapa-erro-detalhe {
-    color: #777;
-    word-break: break-word;
-    font-size: 0.72rem;
-}
 /* ===== BRINDE ===== */
 .brinde-box { margin: 12px 0; padding: 12px 14px; border-radius: 12px; border: 1px dashed #16a34a; background: #f0fdf4; color: #14532d; }
 .brinde-box.aviso { border-color: #d97706; background: #fffbeb; color: #78350f; }

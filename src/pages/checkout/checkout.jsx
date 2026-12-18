@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, useContext, useRef, useCallback } from "react";
+import { useEffect, useState, useContext, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../../components/navbar/navbar.jsx";
 import api from "../../services/api.js";
@@ -8,12 +8,6 @@ import AlertModal from "../../components/alert-modal/AlertModal.jsx";
 import ErrorBoundary from "../../components/error-boundary/ErrorBoundary.jsx";
 import { lerPerfilCliente, salvarPerfilCliente } from "../../utils/storage.js";
 
-import { MapContainer, TileLayer, useMap, useMapEvents } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
-import L from "leaflet";
-
-import icon from "leaflet/dist/images/marker-icon.png";
-import iconShadow from "leaflet/dist/images/marker-shadow.png";
 import "./checkout.css";
 
 // Agrupa os adicionais escolhidos pelo nome do grupo (ex: "Tamanho", "Complementos")
@@ -29,57 +23,7 @@ function agruparAdicionais(lista = []) {
     return Array.from(mapa.values());
 }
 
-const DefaultIcon = L.icon({
-    iconUrl: icon,
-    shadowUrl: iconShadow,
-    iconSize: [25, 41],
-    iconAnchor: [12, 41]
-});
-
-L.Marker.prototype.options.icon = DefaultIcon;
-
-// Posição padrão do mapa quando ainda não há localização (Pilar do Sul - SP)
-const POSICAO_PADRAO = [-23.8136, -47.7156];
-
-// A Esri mostra "Map data not yet available" em zoom alto em áreas rurais
-const ZOOM_MAXIMO_SATELITE = 17;
-const ZOOM_MAXIMO_MAPA = 19;
 const ENDERECO_RURAL_PADRAO = "Área Rural / Estrada sem nome";
-
-// Camadas do mapa: Satélite (padrão, mostra estradas de terra e sítios) e Mapa de ruas (opcional).
-// Sem LayersControl/LayerGroup: a troca é feita por um botão React simples (estado "mapa" | "satelite"),
-// e cada camada usa `key` própria para o react-leaflet montar/desmontar sem conflito.
-function CamadasMapa({ camada }) {
-    if (camada === "satelite") {
-        return (
-            <>
-                <TileLayer
-                    key="satelite-base"
-                    attribution="Tiles &copy; Esri"
-                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-                    maxZoom={ZOOM_MAXIMO_MAPA}
-                    maxNativeZoom={ZOOM_MAXIMO_SATELITE}
-                />
-                <TileLayer
-                    key="satelite-nomes"
-                    url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
-                    maxZoom={ZOOM_MAXIMO_MAPA}
-                    maxNativeZoom={ZOOM_MAXIMO_SATELITE}
-                />
-            </>
-        );
-    }
-
-    return (
-        <TileLayer
-            key="mapa-ruas"
-            attribution="&copy; OpenStreetMap"
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            maxZoom={ZOOM_MAXIMO_MAPA}
-            maxNativeZoom={ZOOM_MAXIMO_MAPA}
-        />
-    );
-}
 
 const fmt = (v) => Number(v || 0).toLocaleString("pt-BR", {
     style: "currency",
@@ -220,190 +164,6 @@ function linkWhatsApp(tel, mensagem) {
     return `https://wa.me/${telefoneComDDI(tel)}?text=${encodeURIComponent(mensagem)}`;
 }
 
-// Centraliza o mapa quando a posição muda por código (GPS, busca, CEP, toque).
-function MapRefresher({ center }) {
-    const map = useMap();
-    const jaIniciouRef = useRef(false);
-
-    useEffect(() => {
-        if (!Array.isArray(center) || center.length < 2) return undefined;
-
-        const lat = Number(center[0]);
-        const lng = Number(center[1]);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return undefined;
-
-        let cancelado = false;
-        try {
-            const zoomBruto = jaIniciouRef.current ? Number(map.getZoom()) : 17;
-            const zoomAtual = Number.isFinite(zoomBruto) ? Math.min(zoomBruto, ZOOM_MAXIMO_MAPA) : 17;
-            jaIniciouRef.current = true;
-            map.setView([lat, lng], zoomAtual, { animate: false });
-        } catch (e) {
-            console.error("Erro ao centralizar o mapa", e);
-        }
-
-        const t1 = setTimeout(() => {
-            if (cancelado) return;
-            try { map.invalidateSize(); } catch (e) { /* mapa já foi removido */ }
-        }, 300);
-
-        return () => {
-            cancelado = true;
-            clearTimeout(t1);
-        };
-    }, [center, map]);
-
-    return null;
-}
-
-// Tocar em qualquer ponto do mapa leva o pino (fixo no centro) até lá
-function CliqueMapa({ onSelect }) {
-    useMapEvents({
-        click(e) {
-            try {
-                const r = onSelect(e.latlng.lat, e.latlng.lng);
-                if (r && typeof r.catch === "function") r.catch(err => console.error("Erro ao selecionar ponto no mapa", err));
-            } catch (err) {
-                console.error("Erro ao selecionar ponto no mapa", err);
-            }
-        }
-    });
-
-    return null;
-}
-
-// Padrão Uber/iFood: o pino fica parado no centro e o cliente arrasta o MAPA por baixo dele.
-// Ao soltar, o centro do mapa vira o local da entrega.
-// dragend só acontece por gesto do cliente (mover o mapa por código não dispara)
-function ArrastarMapaParaEscolher({ onSelect }) {
-    const map = useMapEvents({
-        dragend() {
-            try {
-                const c = map.getCenter();
-                const r = onSelect(c.lat, c.lng);
-                if (r && typeof r.catch === "function") r.catch(err => console.error("Erro ao arrastar o mapa", err));
-            } catch (err) {
-                console.error("Erro ao arrastar o mapa", err);
-            }
-        }
-    });
-
-    return null;
-}
-
-// Isola qualquer falha do mapa: se o Leaflet quebrar, só o mapa some (com botão para recarregá-lo)
-// e o resto do checkout continua funcionando. Mostra o motivo técnico para facilitar o diagnóstico.
-class MapaErrorBoundary extends Component {
-    constructor(props) {
-        super(props);
-        this.state = { erro: null, tentativa: 0 };
-    }
-
-    static getDerivedStateFromError(erro) {
-        return { erro };
-    }
-
-    componentDidCatch(erro, info) {
-        console.error("[Mapa] erro de renderização", erro, info && info.componentStack);
-    }
-
-    render() {
-        if (this.state.erro) {
-            const msg = String((this.state.erro && this.state.erro.message) || this.state.erro);
-            return (
-                <>
-                <div className="mapa-container"><div className="mapa-erro">
-                    <p><strong>Não foi possível exibir o mapa.</strong></p>
-                    <p>Informe sua localização pelo GPS, endereço, CEP ou link e confirme no botão abaixo.</p>
-                    <button
-                        type="button"
-                        className="btn-checkout"
-                        onClick={() => this.setState(s => ({ erro: null, tentativa: s.tentativa + 1 }))}
-                    >
-                        Tentar de novo
-                    </button>
-                    <small className="mapa-erro-detalhe">Detalhe técnico: {msg}</small>
-                </div></div>
-                <button type="button" className="btn-confirmar-pino" onClick={this.props.onConfirmarSemMapa}>
-                    {this.props.confirmado ? "✅ Local confirmado" : "📍 Confirmar o local informado"}
-                </button>
-                </>
-            );
-        }
-
-        return <div key={this.state.tentativa}>{this.props.children}</div>;
-    }
-}
-
-// Guarda a instância do Leaflet para o botão de confirmar ler o centro que o cliente está vendo
-function CapturarMapa({ mapaRef }) {
-    const map = useMap();
-    useEffect(() => {
-        mapaRef.current = map;
-        return () => { mapaRef.current = null; };
-    }, [map, mapaRef]);
-    return null;
-}
-
-function MapaEntrega({ posicao, onSelect, onConfirmar, confirmado }) {
-    const [camada, setCamada] = useState("satelite");
-    const emSatelite = camada === "satelite";
-    const mapaRef = useRef(null);
-
-    function confirmarCentro() {
-        if (!mapaRef.current) return;
-        const c = mapaRef.current.getCenter();
-        onConfirmar(c.lat, c.lng);
-    }
-
-    return (
-        <>
-            <div className={`mapa-container ${confirmado ? "confirmado" : ""}`}>
-                <MapContainer
-                    center={posicao || POSICAO_PADRAO}
-                    zoom={17}
-                    maxZoom={ZOOM_MAXIMO_MAPA}
-                    touchZoom="center"
-                    scrollWheelZoom="center"
-                    doubleClickZoom={false}
-                    style={{ height: "100%", width: "100%" }}
-                >
-                    <CamadasMapa camada={camada} />
-                    <CapturarMapa mapaRef={mapaRef} />
-                    <CliqueMapa onSelect={onSelect} />
-                    <ArrastarMapaParaEscolher onSelect={onSelect} />
-                    <MapRefresher center={posicao} />
-                </MapContainer>
-
-                <button
-                    type="button"
-                    className="mapa-btn-camada"
-                    onClick={() => setCamada(emSatelite ? "mapa" : "satelite")}
-                    aria-label={emSatelite ? "Ver mapa de ruas" : "Ver em satélite"}
-                >
-                    {emSatelite ? "🗺️ Mapa de Ruas" : "🛰️ Satélite"}
-                </button>
-
-                <div className="mapa-pino-central" aria-hidden="true">
-                    <img src={icon} alt="" draggable="false" />
-                </div>
-
-                {!confirmado && (
-                    <div className="mapa-dica">Arraste o mapa até o pino ficar no portão da casa ou na porteira do sítio</div>
-                )}
-            </div>
-
-            <button
-                type="button"
-                className={`btn-confirmar-pino ${confirmado ? "confirmado" : ""}`}
-                onClick={confirmarCentro}
-            >
-                {confirmado ? "✅ Ponto confirmado" : "📍 Confirmar este ponto no mapa"}
-            </button>
-        </>
-    );
-}
-
 function ModalSucesso({ onClose }) {
     return (
         <div className="modal-sucesso" onClick={onClose}>
@@ -513,7 +273,7 @@ function BrindeResumo({ fone, subtotal }) {
     return placar || null;
 }
 
-const MSG_CONFIRMAR_PINO = "Olhe o mapa de satélite, arraste até o pino ficar na frente da sua casa ou porteira e toque em \"📍 Confirmar este ponto no mapa\".";
+const MSG_INFORMAR_LOCAL = "Toque em \"📍 Buscar minha localização\" ou procure seu endereço, CEP ou link para calcularmos a entrega.";
 
 const OFERTA_OBS = "OFERTA 20% OFF";
 
@@ -705,10 +465,6 @@ function CheckoutInterno() {
         salvarPerfilCliente({ nome, fone });
     }, [nome, fone]);
 
-    // true quando o cliente digitou o endereço na conferência: ajustar o pino não apaga o que ele escreveu
-    const enderecoDigitadoRef = useRef(false);
-    // true quando o cliente posicionou o pino à mão: o texto digitado não tira o pino do lugar
-    const pinoAjustadoRef = useRef(false);
     const [cancelandoPix, setCancelandoPix] = useState(false);
     // Dados do pedido Pix atual (fallback quando o localStorage expira / é limpo)
     const pedidoPixRef = useRef({ idPedido: null, sessionId: null, slug: null });
@@ -728,9 +484,10 @@ function CheckoutInterno() {
     const [freteCalculado, setFreteCalculado] = useState(false);
     const [calculandoFrete, setCalculandoFrete] = useState(false);
     const [freteInfo, setFreteInfo] = useState(null); // { origem, zona, distancia_km }
-    const freteReqRef = useRef(0); // ignora respostas antigas se o pino for arrastado várias vezes
-    const [localizandoTexto, setLocalizandoTexto] = useState(false); // buscando o endereço digitado para mover o pino
-    const [avisoEnderecoPino, setAvisoEnderecoPino] = useState("");
+    const freteReqRef = useRef(0); // ignora respostas antigas se o local mudar várias vezes
+    const [localizandoTexto, setLocalizandoTexto] = useState(false); // buscando as coordenadas do endereço digitado
+    const [preenchendoEndereco, setPreenchendoEndereco] = useState(false); // GPS/sugestão/CEP/link preenchendo o endereço
+    const [avisoEndereco, setAvisoEndereco] = useState("");
     const geoTextoTimerRef = useRef(null);
     const geoTextoReqRef = useRef(0);
     const sugestoesReqRef = useRef(0); // ignora sugestões antigas enquanto o cliente digita
@@ -771,8 +528,20 @@ function CheckoutInterno() {
     // Aqui só controlamos a trava para finalizar a tela uma única vez.
     const pixConfirmadoRef = useRef(false);
 
-    const mapaPreviewRef = useRef(null);
+    const gpsRef = useRef(null);
     const detalhesRef = useRef(null);
+    const numeroRef = useRef(null);
+
+    // Depois que o endereço é preenchido sozinho, leva o cliente direto para o campo Nº
+    useEffect(() => {
+        if (step !== 2 || tipoEntrega !== "entrega" || entregaEtapa !== "detalhes") return undefined;
+        const timer = setTimeout(() => {
+            const campo = numeroRef.current;
+            if (!campo || campo.value) return;
+            try { campo.focus(); } catch (e) { /* ignora */ }
+        }, 400);
+        return () => clearTimeout(timer);
+    }, [step, tipoEntrega, entregaEtapa]);
 
     // Entregador (motoboy) online — exibido na revisão do pedido de entrega
     const [motoboy, setMotoboy] = useState(null); // { primeiro_nome, telefone }
@@ -1049,70 +818,99 @@ function CheckoutInterno() {
         }
     }
 
-    // Quando o cliente EDITA rua/bairro/cidade/UF na conferência, o pino precisa acompanhar o texto.
+    // Busca as coordenadas de um endereço: primeiro no backend (/geocode/endereco-exato) e,
+    // se não achar, direto no Nominatim. Devolve { lat, lng } ou null. Nunca lança exceção.
+    async function buscarCoordenadasDoEndereco({ rua = "", numero: num = "", bairro: bai = "", cidade: cid = "", uf: est = "" }) {
+        const ruaLimpa = rua && rua !== ENDERECO_RURAL_PADRAO ? rua : "";
+
+        if (ruaLimpa && cid && est.length >= 2) {
+            try {
+                const res = await api.get("/geocode/endereco-exato", {
+                    params: {
+                        rua: ruaLimpa,
+                        numero: num || undefined,
+                        bairro: bai || undefined,
+                        cidade: cid,
+                        uf: est
+                    }
+                });
+                const lat = Number(res.data?.lat);
+                const lng = Number(res.data?.lng);
+                if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+            } catch (e) {
+                // 404 (não achou) ou 502 (serviço fora): tenta o Nominatim
+            }
+        }
+
+        const tentativas = ruaLimpa
+            ? [[ruaLimpa, bai, cid, est, "Brasil"], [ruaLimpa, cid, est, "Brasil"]]
+            : [[bai, cid, est, "Brasil"]];
+
+        for (const partes of tentativas) {
+            try {
+                const q = partes.filter(Boolean).join(", ");
+                const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`);
+                const lista = await r.json();
+                if (Array.isArray(lista) && lista.length > 0) {
+                    const lat = parseFloat(lista[0].lat);
+                    const lng = parseFloat(lista[0].lon);
+                    if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+                }
+            } catch (e) {
+                console.error("Erro ao localizar endereço", e);
+            }
+        }
+
+        return null;
+    }
+
+    // Quando o cliente EDITA rua/bairro/cidade/UF na conferência, a localização acompanha o texto.
     // Invalida o frete na hora (bloqueia o pedido) e, depois de uma pausa na digitação,
-    // busca as coordenadas do endereço digitado, move o pino e recalcula o frete no servidor.
+    // busca as coordenadas do endereço digitado, atualiza a posição e recalcula o frete no servidor.
     function agendarLocalizarPeloTexto(novo = {}) {
         const rua = (novo.endereco ?? endereco).trim();
         const bai = (novo.bairro ?? bairro).trim();
         const cid = (novo.cidade ?? cidade).trim();
         const est = (novo.uf ?? uf).trim();
 
-        enderecoDigitadoRef.current = true;
-
-        // Pino posicionado à mão ou confirmado vale mais que o texto: não sai do lugar e o frete se mantém
-        if (pinoConfirmado || pinoAjustadoRef.current) return;
-
-        limparFrete();
-        setAvisoEnderecoPino("");
+        setPinoConfirmado(true);
+        setAvisoEndereco("");
 
         if (geoTextoTimerRef.current) clearTimeout(geoTextoTimerRef.current);
         const reqId = ++geoTextoReqRef.current;
 
-        if (!cid || est.length < 2) {
+        // Endereço rural (sem rua): mantém a posição já encontrada pelo GPS, CEP ou link
+        if (rua === ENDERECO_RURAL_PADRAO) {
+            setLocalizandoTexto(false);
+            return;
+        }
+
+        limparFrete();
+
+        if (!rua || !cid || est.length < 2) {
             setLocalizandoTexto(false);
             return;
         }
 
         setLocalizandoTexto(true);
         geoTextoTimerRef.current = setTimeout(async () => {
-            const tentativas = [
-                [rua !== ENDERECO_RURAL_PADRAO ? rua : "", bai, cid, est, "Brasil"],
-                [cid, est, "Brasil"]
-            ];
+            const achou = await buscarCoordenadasDoEndereco({ rua, numero, bairro: bai, cidade: cid, uf: est });
 
-            let achou = null;
-            try {
-                for (const partes of tentativas) {
-                    const q = partes.filter(Boolean).join(", ");
-                    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`);
-                    const lista = await r.json();
-                    if (reqId !== geoTextoReqRef.current) return; // digitou de novo, descarta
-                    if (Array.isArray(lista) && lista.length > 0) {
-                        achou = { lat: parseFloat(lista[0].lat), lng: parseFloat(lista[0].lon) };
-                        break;
-                    }
-                }
-            } catch (e) {
-                console.error("Erro ao localizar endereço digitado", e);
-            }
-
-            if (reqId !== geoTextoReqRef.current) return;
+            if (reqId !== geoTextoReqRef.current) return; // digitou de novo, descarta
             setLocalizandoTexto(false);
 
-            if (achou && Number.isFinite(achou.lat) && Number.isFinite(achou.lng)) {
+            if (achou) {
                 setPosicao([achou.lat, achou.lng]);
-                setPinoConfirmado(false);
+                setEnderecoConfirmado(true);
+                setPinoConfirmado(true);
                 await calcularFreteBackend(achou.lat, achou.lng); // NÃO refaz o reverse geocode (não sobrescreve o que ele digitou)
             } else {
-                setPinoConfirmado(false);
-                setAvisoEnderecoPino("Não encontramos esse endereço no mapa. Confira a cidade ou arraste o mapa até o local da entrega.");
+                setAvisoEndereco("Não encontramos esse endereço. Confira rua, bairro, cidade e UF ou toque em \"📍 Buscar minha localização\".");
             }
-
         }, 900);
     }
 
-    function rolarParaMapa(ref, block = "center") {
+    function rolarPara(ref, block = "center") {
         setTimeout(() => {
             ref.current?.scrollIntoView({
                 behavior: "smooth",
@@ -1134,8 +932,6 @@ function CheckoutInterno() {
     function limparCamposEndereco() {
         enderecoSalvoRef.current = null;
         setEnderecoSalvoId(null);
-        enderecoDigitadoRef.current = false;
-        pinoAjustadoRef.current = false;
         setEndereco(""); setNumero(""); setComplemento(""); setBairro("");
         setCidade(""); setUf(""); setReferencia(""); setEnderecoBusca("");
         setEnderecoConfirmado(false);
@@ -1178,7 +974,7 @@ function CheckoutInterno() {
         return () => { ativo = false; setBuscandoSalvos(false); };
     }, [step, tipoEntrega, fone]);
 
-    // Endereços importados do histórico podem vir sem cidade/UF: completa pelo pino
+    // Endereços importados do histórico podem vir sem cidade/UF: completa pelas coordenadas salvas
     async function completarPeloPino(lat, lng, id) {
         try {
             const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=pt-BR`);
@@ -1200,10 +996,6 @@ function CheckoutInterno() {
         cancelarBuscaPorTexto();
         enderecoSalvoRef.current = item.id_endereco;
         setEnderecoSalvoId(item.id_endereco);
-        // o pino salvo manda: editar o texto não tira o pino do lugar, e ajustar o pino não apaga o texto
-        enderecoDigitadoRef.current = true;
-        pinoAjustadoRef.current = true;
-
         setEndereco(item.endereco || ENDERECO_RURAL_PADRAO);
         setNumero(item.numero || "");
         setComplemento("");
@@ -1212,14 +1004,13 @@ function CheckoutInterno() {
         setUf(item.uf || "");
         setReferencia(item.referencia || "");
         setPosicao([lat, lng]);
-        setMetodoEntrega("mapa");
         setEnderecoConfirmado(true);
         setPinoConfirmado(true);
         setEntregaEtapa("detalhes");
         calcularFreteBackend(lat, lng); // frete sempre calculado no servidor
 
         if (!item.cidade || !item.uf) completarPeloPino(lat, lng, item.id_endereco);
-        rolarParaMapa(detalhesRef, "start");
+        rolarPara(detalhesRef, "start");
     }
 
     // Devolve a mensagem de erro, ou "" quando liberou
@@ -1247,22 +1038,29 @@ function CheckoutInterno() {
 
     const mostrarSalvos = enderecosSalvos.length > 0 && !usandoNovoEndereco;
 
-    // preferido: valores vindos da sugestão escolhida (têm prioridade quando existem)
-    // Nunca lança exceção: qualquer falha (rede, resposta estranha do Nominatim, mapa) é tratada aqui dentro.
-    async function aplicarCoordenadas(latEntrada, lngEntrada, origem = "mapa", preferido = {}) {
+    // Fluxo único para GPS, sugestão de endereço, CEP e link: posiciona, confirma sozinho,
+    // calcula o frete, preenche rua/bairro/cidade/UF (reverse geocode) e leva o cliente
+    // direto para os dados do endereço, onde falta só o número.
+    // preferido: valores vindos da sugestão/CEP escolhidos (têm prioridade quando existem)
+    // Nunca lança exceção: qualquer falha (rede, resposta estranha do Nominatim) é tratada aqui dentro.
+    async function aplicarCoordenadas(latEntrada, lngEntrada, preferido = {}) {
         const lat = Number(latEntrada);
         const lng = Number(lngEntrada);
 
         if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
             console.error("Coordenadas inválidas em aplicarCoordenadas", latEntrada, lngEntrada);
-            alerta("Não foi possível identificar esse local. Digite seu endereço ou CEP, ou arraste o mapa até a sua casa.");
+            alerta("Não foi possível identificar esse local. Toque em \"📍 Buscar minha localização\" ou confira seu endereço, CEP ou link.");
             return false;
         }
 
         const pref = preferido && typeof preferido === "object" ? preferido : {};
 
+        // a localização escolhida agora vale mais que qualquer busca por texto pendente
+        cancelarBuscaPorTexto();
+        setPreenchendoEndereco(true);
+
         try {
-            // Bloqueia se o pino ficou exatamente em cima da loja
+            // Bloqueia se o local ficou exatamente em cima da loja
             const latLoja = Number(configFrete?.latOrigem);
             const lngLoja = Number(configFrete?.lngOrigem);
             if (configFrete?.latOrigem !== null && configFrete?.lngOrigem !== null
@@ -1274,27 +1072,23 @@ function CheckoutInterno() {
                     setPinoConfirmado(false);
                     setEnderecoConfirmado(false);
                     limparFrete();
-                    alerta("O pino ainda está no endereço da loja. Arraste o mapa até o local da sua entrega.");
+                    alerta("Esse local é o endereço da lanchonete. Confira o endereço informado ou toque em \"📍 Buscar minha localização\" quando estiver no local da entrega.");
                     return false;
                 }
             }
 
             // GPS, busca, CEP ou link: é outro lugar, não herda os dados do endereço salvo
-            if (origem !== "drag" && origem !== "confirmar" && enderecoSalvoRef.current) {
+            if (enderecoSalvoRef.current) {
                 enderecoSalvoRef.current = null;
                 setEnderecoSalvoId(null);
                 setNumero(""); setComplemento(""); setReferencia("");
             }
 
+            // sem pino manual: o local já fica confirmado
             setPosicao([lat, lng]);
             setEnderecoConfirmado(true);
-            // Só o botão de confirmar ("confirmar") confirma o pino.
-            // Arrastar/tocar no mapa, GPS, endereço, CEP e link apenas posicionam.
-            const ajusteManual = origem === "drag" || origem === "confirmar";
-            setPinoConfirmado(origem === "confirmar");
-            pinoAjustadoRef.current = ajusteManual;
-            if (!ajusteManual) enderecoDigitadoRef.current = false;
-            const manterTexto = enderecoDigitadoRef.current;
+            setPinoConfirmado(true);
+            setAvisoEndereco("");
 
             // dispara o cálculo do frete no backend sem travar o reverse geocode
             // (calcularFreteBackend já trata os próprios erros; o catch abaixo é só garantia)
@@ -1324,10 +1118,10 @@ function CheckoutInterno() {
                     let ufGeo = "";
                     try { ufGeo = estadoParaUf(addr); } catch (e) { ufGeo = ""; }
 
-                    setEndereco(prev => (manterTexto && prev) || ruaGeo || pref.endereco || prev);
-                    setBairro(prev => (manterTexto && prev) || pref.bairro || bairroGeo || prev);
-                    setCidade(prev => (manterTexto && prev) || cidadeGeo || pref.cidade || prev);
-                    setUf(prev => (manterTexto && prev) || ufGeo || pref.uf || prev);
+                    setEndereco(prev => pref.endereco || ruaGeo || prev);
+                    setBairro(prev => pref.bairro || bairroGeo || prev);
+                    setCidade(prev => pref.cidade || cidadeGeo || prev);
+                    setUf(prev => pref.uf || ufGeo || prev);
                 }
             } catch (e) {
                 console.error("Erro reverse geocode", e);
@@ -1338,15 +1132,17 @@ function CheckoutInterno() {
             // Área rural: o Nominatim muitas vezes não devolve rua. Não deixa travar a validação.
             setEndereco(prev => (prev && String(prev).trim() ? prev : ENDERECO_RURAL_PADRAO));
 
-            if (!ajusteManual) {
-                rolarParaMapa(mapaPreviewRef);
-            }
+            // Endereço preenchido: vai direto para os dados (falta só Nº, complemento e referência)
+            setEntregaEtapa("detalhes");
+            rolarPara(detalhesRef, "start");
 
             return true;
         } catch (e) {
             console.error("Erro em aplicarCoordenadas", e);
-            alerta("Não foi possível usar esse local agora. Digite seu endereço ou CEP, ou arraste o mapa até a sua casa.");
+            alerta("Não foi possível usar esse local agora. Digite seu endereço, CEP ou cole um link de localização.");
             return false;
+        } finally {
+            setPreenchendoEndereco(false);
         }
     }
 
@@ -1447,7 +1243,7 @@ function CheckoutInterno() {
         if (cidadeSugestao) setCidade(cidadeSugestao);
         if (ufSugestao) setUf(ufSugestao);
 
-        await aplicarCoordenadas(lat, lng, "mapa", {
+        await aplicarCoordenadas(lat, lng, {
             endereco: ruaSugestao,
             bairro: bairroSugestao,
             cidade: cidadeSugestao,
@@ -1478,23 +1274,28 @@ function CheckoutInterno() {
             setUf(data.uf || "");
             setCepStatus("ok");
 
-            const consulta = [
-                data.logradouro,
-                data.bairro,
-                data.localidade,
-                data.uf,
-                "Brasil"
-            ].filter(Boolean).join(", ");
+            // procura as coordenadas do CEP (backend, depois Nominatim) e segue o fluxo automático
+            const achou = await buscarCoordenadasDoEndereco({
+                rua: data.logradouro || "",
+                bairro: data.bairro || "",
+                cidade: data.localidade || "",
+                uf: data.uf || ""
+            });
 
-            const geo = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(consulta)}`);
-            const geoData = await geo.json();
-
-            if (geoData.length > 0) {
-                await aplicarCoordenadas(parseFloat(geoData[0].lat), parseFloat(geoData[0].lon), "cep");
+            if (achou) {
+                await aplicarCoordenadas(achou.lat, achou.lng, {
+                    endereco: data.logradouro || "",
+                    bairro: data.bairro || "",
+                    cidade: data.localidade || "",
+                    uf: data.uf || ""
+                });
             } else {
-                setEnderecoConfirmado(true);
-                setPinoConfirmado(false);
+                // CEP válido, mas sem coordenadas: segue com o endereço do CEP e pede para conferir
                 limparFrete();
+                setEnderecoConfirmado(true);
+                setPinoConfirmado(true);
+                setAvisoEndereco("Não encontramos esse CEP com precisão. Confira rua, bairro e cidade ou toque em \"📍 Buscar minha localização\".");
+                setEntregaEtapa("detalhes");
             }
         } catch {
             setCepStatus("erro");
@@ -1520,52 +1321,18 @@ function CheckoutInterno() {
         }
     }
 
-    // o pino manda: descarta busca por texto pendente
+    // uma localização escolhida manda: descarta busca por texto pendente
     function cancelarBuscaPorTexto() {
         geoTextoReqRef.current += 1;
         if (geoTextoTimerRef.current) clearTimeout(geoTextoTimerRef.current);
         setLocalizandoTexto(false);
-        setAvisoEnderecoPino("");
-    }
-
-    async function handleMapaManualDrag(lat, lng) {
-        cancelarBuscaPorTexto();
-        setMetodoEntrega("mapa");
-        await aplicarCoordenadas(lat, lng, "drag");
-    }
-
-    // Botão "Confirmar este ponto no mapa"
-    async function confirmarPino(lat, lng) {
-        cancelarBuscaPorTexto();
-
-        // Mapa não saiu do lugar e o frete já está calculado: só confirma, sem refazer consultas
-        const mesmoPonto = posicao
-            && Math.abs(posicao[0] - lat) < 0.00003
-            && Math.abs(posicao[1] - lng) < 0.00003;
-
-        if (mesmoPonto && (freteCalculado || calculandoFrete)) {
-            setEnderecoConfirmado(true);
-            setPinoConfirmado(true);
-            setEndereco(prev => (prev && prev.trim() ? prev : ENDERECO_RURAL_PADRAO));
-            return;
-        }
-
-        await aplicarCoordenadas(lat, lng, "confirmar");
-    }
-
-    // Usado só se o mapa quebrar no aparelho do cliente
-    function confirmarSemMapa() {
-        if (!enderecoConfirmado || !posicao) {
-            alerta("Primeiro informe sua localização pelo GPS, endereço, CEP ou link.");
-            return;
-        }
-        setPinoConfirmado(true);
+        setAvisoEndereco("");
     }
 
     function usarMinhaLocalizacaoGPS() {
         if (obtendoGps || gpsEmAndamentoRef.current) return;
 
-        const MSG_MANUAL = "Digite seu endereço ou CEP, ou arraste o mapa até a sua casa.";
+        const MSG_MANUAL = "Digite seu endereço, CEP ou cole um link de localização.";
 
         try {
             if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -1603,11 +1370,10 @@ function CheckoutInterno() {
                         throw new Error("Coordenadas inválidas");
                     }
 
-                    setMetodoEntrega("mapa");
                     setCepStatus("");
                     setLocStatus("");
 
-                    await aplicarCoordenadas(lat, lng, "gps");
+                    await aplicarCoordenadas(lat, lng);
                 } catch (e) {
                     console.error("Erro ao aplicar GPS", e);
                     alerta("Não foi possível usar a sua localização agora. " + MSG_MANUAL);
@@ -1722,8 +1488,8 @@ function CheckoutInterno() {
 
     function continuarEntregaMetodo() {
         if (!enderecoConfirmado || !pinoConfirmado) {
-            alerta(MSG_CONFIRMAR_PINO);
-            rolarParaMapa(mapaPreviewRef);
+            alerta(MSG_INFORMAR_LOCAL);
+            rolarPara(gpsRef);
             return false;
         }
 
@@ -1734,12 +1500,12 @@ function CheckoutInterno() {
 
         // frete 0 é válido (ex.: entrega grátis numa zona), desde que o backend tenha confirmado o cálculo
         if (!freteCalculado || !Number.isFinite(frete) || frete < 0) {
-            alerta("Não foi possível calcular a entrega. Confira a localização no mapa.");
+            alerta("Não foi possível calcular a entrega. Confira o endereço ou toque em \"📍 Buscar minha localização\".");
             return;
         }
 
         setEntregaEtapa("detalhes");
-        rolarParaMapa(detalhesRef, "start");
+        rolarPara(detalhesRef, "start");
     }
 
     function validarStep2() {
@@ -1751,8 +1517,8 @@ function CheckoutInterno() {
         }
 
         if (!enderecoConfirmado || !pinoConfirmado) {
-            alerta(MSG_CONFIRMAR_PINO);
-            rolarParaMapa(detalhesRef, "start");
+            alerta(MSG_INFORMAR_LOCAL);
+            rolarPara(detalhesRef, "start");
             return false;
         }
 
@@ -1762,7 +1528,7 @@ function CheckoutInterno() {
         }
 
         if (!freteCalculado || !Number.isFinite(frete) || frete < 0 || !posicao) {
-            alerta("A taxa de entrega precisa ser recalculada. Confira o endereço e o pino no mapa.");
+            alerta("A taxa de entrega precisa ser recalculada. Confira rua, bairro, cidade e UF ou toque em \"📍 Buscar minha localização\".");
             return false;
         }
 
@@ -2016,7 +1782,7 @@ function CheckoutInterno() {
                 lng_entrega: (!ehRetirada && posicao) ? posicao[1] : null,
                 cidade_entrega: ehRetirada ? "" : cidade.trim(),
                 uf_entrega: ehRetirada ? "" : uf.trim(),
-                pino_confirmado: ehRetirada ? true : pinoConfirmado,
+                pino_confirmado: true,
                 // campos separados para salvar o endereço do cliente
                 endereco_dados: ehRetirada ? undefined : { endereco, numero, bairro, cidade, uf, referencia },
                 itens: itensPedido,
@@ -2241,7 +2007,7 @@ function CheckoutInterno() {
 
             {enderecoConfirmado && !calculandoFrete && !freteCalculado && (
                 <div className="frete-aviso">
-                    Não conseguimos calcular a taxa para este local. Ajuste o pino no mapa e tente de novo.
+                    Não conseguimos calcular a taxa para este local. Confira o endereço ou toque em &quot;📍 Buscar minha localização&quot; e tente de novo.
                 </div>
             )}
         </>
@@ -2390,6 +2156,27 @@ function CheckoutInterno() {
                             </>
                         ) : (
                         <>
+                        <div className="gps-destaque" ref={gpsRef}>
+                            <button
+                                type="button"
+                                className="btn-gps-localizacao"
+                                onClick={usarMinhaLocalizacaoGPS}
+                                disabled={obtendoGps || preenchendoEndereco}
+                            >
+                                {obtendoGps ? (
+                                    <span key="gps-carregando" className="btn-gps-conteudo">
+                                        <span className="spinner"></span>
+                                        <span className="btn-gps-titulo">Localizando você...</span>
+                                    </span>
+                                ) : (
+                                    <span key="gps-parado" className="btn-gps-conteudo">
+                                        <span className="btn-gps-titulo">📍 Buscar minha localização</span>
+                                        <span className="btn-gps-subtitulo">Preenchemos seu endereço automaticamente. Você só confere o número.</span>
+                                    </span>
+                                )}
+                            </button>
+                        </div>
+
                         {enderecosSalvos.length > 0 && (
                             <button type="button" className="end-novo-btn" onClick={() => setUsandoNovoEndereco(false)}>
                                 📍 Ver meus endereços salvos
@@ -2398,28 +2185,13 @@ function CheckoutInterno() {
 
                         {renderFreteBadge()}
 
-                        <button
-                            type="button"
-                            className="btn-gps-localizacao espacamento-top"
-                            onClick={usarMinhaLocalizacaoGPS}
-                            disabled={obtendoGps}
-                        >
-                            {obtendoGps ? (
-                                <span key="gps-carregando">
-                                    <span className="spinner"></span> <span>Localizando seu GPS...</span>
-                                </span>
-                            ) : (
-                                <span key="gps-parado">📍 Usar minha localização atual (GPS)</span>
-                            )}
-                        </button>
-                        <p className="gps-dica">Ideal para sítios, chácaras ou se você não souber o CEP</p>
+                        <div className="loc-ou"><span>ou procure de outra forma</span></div>
 
                         <div className="payment-selector espacamento-top">
                             {[
                                 { id: "endereco", label: "Endereço" },
                                 { id: "cep", label: "CEP" },
-                                { id: "link", label: "Link" },
-                                { id: "mapa", label: "Mapa" }
+                                { id: "link", label: "Link" }
                             ].map(op => (
                                 <button
                                     key={op.id}
@@ -2523,26 +2295,14 @@ function CheckoutInterno() {
                             </div>
                         )}
 
-                        {metodoEntrega === "mapa" && (
-                            <div className="loc-opcao">
-                                <div className="loc-opcao-titulo">Arraste o mapa até o pino ficar no portão ou porteira</div>
-                            </div>
+                        {preenchendoEndereco && !obtendoGps && (
+                            <p className="gps-dica" role="status">Buscando seu endereço...</p>
                         )}
-
-                        <div className="loc-opcao" ref={mapaPreviewRef}>
-                            <div className="loc-opcao-titulo">Mapa da entrega</div>
-
-                            {!configCarregada ? (
-                                <div className="mapa-container"><div className="mapa-carregando">Carregando mapa...</div></div>
-                            ) : (
-                                <MapaErrorBoundary confirmado={pinoConfirmado} onConfirmarSemMapa={confirmarSemMapa}><MapaEntrega posicao={posicao} onSelect={handleMapaManualDrag} onConfirmar={confirmarPino} confirmado={pinoConfirmado} /></MapaErrorBoundary>
-                            )}
-                        </div>
 
                         {enderecoConfirmado && (
                             <div className="revisao-secao">
                                 <p><strong>Local selecionado</strong></p>
-                                <p>{endereco || "Endereço pelo mapa"} {bairro && `- ${bairro}`}</p>
+                                <p>{endereco || "Endereço encontrado"} {bairro && `- ${bairro}`}</p>
                                 <p>{cidade && uf ? `${cidade}/${uf}` : ""}</p>
                             </div>
                         )}
@@ -2567,19 +2327,25 @@ function CheckoutInterno() {
 
                         {renderFreteBadge()}
 
+                        {freteCalculado && !localizandoTexto && (
+                            <div className="loc-sucesso" role="status">
+                                ✅ Local encontrado! Confira os dados e informe o <strong>número</strong> da casa.
+                            </div>
+                        )}
+
                         {!freteCalculado && !calculandoFrete && !localizandoTexto && (
                             <button
                                 type="button"
                                 className="end-novo-btn"
                                 onClick={() => { setUsandoNovoEndereco(true); setEntregaEtapa("metodo"); }}
                             >
-                                📍 Ajustar o local no mapa
+                                📍 Escolher outra localização
                             </button>
                         )}
 
-                        {(localizandoTexto || avisoEnderecoPino) && (
+                        {(localizandoTexto || avisoEndereco) && (
                             <div className="frete-aviso">
-                                {localizandoTexto ? "Atualizando o pino e a taxa de entrega pelo endereço digitado..." : avisoEnderecoPino}
+                                {localizandoTexto ? "Atualizando a taxa de entrega pelo endereço digitado..." : avisoEndereco}
                             </div>
                         )}
 
@@ -2599,9 +2365,11 @@ function CheckoutInterno() {
                                 <label>Nº <span className="obrig">*</span></label>
                                 <div className="numero-wrap">
                                     <input
+                                        ref={numeroRef}
                                         value={numero}
                                         onChange={e => setNumero(e.target.value)}
                                         placeholder="123"
+                                        className={!numero.trim() ? "input-destaque" : ""}
                                     />
                                     <button
                                         type="button"

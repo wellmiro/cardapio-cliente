@@ -4,117 +4,170 @@ import api from "../../services/api.js";
 import "./localizacao.css";
 
 /* ============================================================
-   FLUXO LEGADO: /localizacao/:id_pedido  (sem alterações)
+   LINK DO PEDIDO: /localizacao/:id_pedido?k=<assinatura>
    ============================================================ */
-function LocalizacaoPedido({ id_pedido }) {
-  // estados: "inicial" | "buscando" | "enviando" | "enviado" | "erro"
-  const [estado, setEstado] = useState("inicial");
-  const [tipoErro, setTipoErro] = useState(""); // "permissao" | "outro"
-  const ocupadoRef = useRef(false);
-  const enviadoRef = useRef(false);
-
-  const enviarLocalizacao = useCallback(async (latitude, longitude) => {
-    try {
-      setEstado("enviando");
-      await api.post(`/pedidos/publico/${id_pedido}/localizacao`, { latitude, longitude });
-      enviadoRef.current = true;
-      setEstado("enviado");
-    } catch (err) {
-      console.error("Erro ao enviar localização", err);
-      setTipoErro("outro");
-      setEstado("erro");
-    } finally {
-      ocupadoRef.current = false;
-    }
-  }, [id_pedido]);
+function LocalizacaoPedido({ id_pedido, chave }) {
+  const [pedido, setPedido] = useState(null); // null = carregando
+  const [form, setForm] = useState({ endereco: "", numero: "", semNumero: false, referencia: "" });
+  const [gps, setGps] = useState({ status: "buscando" });
+  const [enviando, setEnviando] = useState(false);
+  const [enviado, setEnviado] = useState(false);
+  const [erro, setErro] = useState("");
+  const buscaRef = useRef(0); // ignora resposta atrasada do GPS
 
   const capturar = useCallback(() => {
-    if (ocupadoRef.current || enviadoRef.current) return;
-
+    const busca = ++buscaRef.current;
     if (!navigator.geolocation) {
-      setTipoErro("outro");
-      setEstado("erro");
+      setGps({ status: "erro" });
       return;
     }
-
-    ocupadoRef.current = true;
-    setEstado("buscando");
-
+    setGps({ status: "buscando" });
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        enviarLocalizacao(pos.coords.latitude, pos.coords.longitude);
+      ({ coords }) => {
+        if (busca === buscaRef.current) {
+          setGps({ status: "ok", latitude: coords.latitude, longitude: coords.longitude });
+        }
       },
       (err) => {
-        console.error("Erro de GPS", err);
-        ocupadoRef.current = false;
-        setTipoErro(err.code === 1 ? "permissao" : "outro");
-        setEstado("erro");
+        if (busca === buscaRef.current) setGps({ status: "erro", bloqueado: err.code === 1 });
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
-  }, [enviarLocalizacao]);
+  }, []);
 
-  // Tenta capturar automaticamente ao abrir
   useEffect(() => {
+    let ativo = true;
     capturar();
-  }, [capturar]);
+    api
+      .get(`/pedidos/publico/${id_pedido}/localizacao`, { params: { k: chave }, timeout: TIMEOUT_RENDER })
+      .then(({ data }) => {
+        if (!ativo) return;
+        setPedido(data);
+        const semNumero = /^s\s*\/?\s*n$/i.test(data.numero || "");
+        setForm({
+          endereco: data.rua || "",
+          numero: semNumero ? "" : data.numero || "",
+          semNumero,
+          referencia: data.referencia || "",
+        });
+      })
+      .catch((e) => {
+        if (!ativo) return;
+        // falha na consulta não impede o envio do GPS
+        setPedido({ pode_editar: false, encerrado: e.response?.status === 404 });
+      });
+    return () => { ativo = false; };
+  }, [id_pedido, chave, capturar]);
+
+  const campo = (nome) => (ev) => {
+    const valor = ev.target.type === "checkbox" ? ev.target.checked : ev.target.value;
+    setForm((f) => ({ ...f, [nome]: valor }));
+  };
+
+  const podeEditar = !!pedido?.pode_editar;
+  const faltaNumero = podeEditar && !form.semNumero && !form.numero.trim();
+  const podeEnviar = !!pedido && gps.status === "ok" && !faltaNumero && !enviando;
+
+  const enviar = async (ev) => {
+    ev.preventDefault();
+    if (!podeEnviar) return;
+    setEnviando(true);
+    setErro("");
+    try {
+      await api.post(
+        `/pedidos/publico/${id_pedido}/localizacao`,
+        {
+          latitude: gps.latitude,
+          longitude: gps.longitude,
+          ...(podeEditar && {
+            k: chave,
+            endereco: form.endereco.trim(),
+            numero: form.semNumero ? "S/N" : form.numero.trim(),
+            referencia: form.referencia.trim(),
+          }),
+        },
+        { timeout: TIMEOUT_RENDER }
+      );
+      setEnviado(true);
+    } catch (e) {
+      setErro(e.response?.data?.error || "Não conseguimos enviar. Confira a internet e tente de novo.");
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  if (enviado || pedido?.encerrado) {
+    return (
+      <div className="loc-page">
+        <div className="loc-card loc-sucesso">
+          <div className="loc-icone-grande">{enviado ? "✅" : "⏰"}</div>
+          <h1>{enviado ? (podeEditar ? "Endereço atualizado!" : "Localização enviada!") : "Pedido já encerrado"}</h1>
+          <p>{enviado ? "O motoboy já vai receber os dados certos." : "Qualquer dúvida, fale com a gente no WhatsApp."}</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="loc-page">
-      <div className="loc-card">
-        {estado === "enviado" ? (
-          <div className="loc-sucesso">
-            <div className="loc-icone-grande">✅</div>
-            <h1>Localização enviada com sucesso!</h1>
-            <p>O motoboy já recebeu sua rota ✅</p>
-          </div>
+      <form className="loc-card" onSubmit={enviar}>
+        <div className="loc-icone-grande">📍</div>
+        <h1>Sua localização para a entrega</h1>
+
+        {!pedido ? (
+          <p className="loc-sub">Carregando seu pedido... pode levar até 1 minuto.</p>
+        ) : podeEditar ? (
+          pedido.endereco_atual
+            ? <p className="loc-sub">Endereço no pedido: <strong>{pedido.endereco_atual}</strong></p>
+            : <p className="loc-sub">Precisamos confirmar sua localização e número para entrega.</p>
         ) : (
-          <>
-            <div className="loc-icone-grande">📍</div>
-            <h1>Sua localização para a entrega</h1>
-            <p className="loc-sub">É só um toque. Não precisa digitar nada.</p>
-
-            {(estado === "buscando" || estado === "enviando") && (
-              <div className="loc-status">
-                <div className="loc-spinner"></div>
-                <span>{estado === "buscando" ? "Obtendo sua localização..." : "Enviando ao motoboy..."}</span>
-              </div>
-            )}
-
-            {estado === "erro" && (
-              <div className="loc-erro">
-                {tipoErro === "permissao" ? (
-                  <>
-                    <strong>A localização está bloqueada.</strong>
-                    <ul>
-                      <li>Toque no <b>cadeado</b> (ou ícone de ajustes) ao lado do endereço do site e permita <b>Localização</b>.</li>
-                      <li>Confira se o <b>GPS do celular</b> está ligado.</li>
-                      <li>Depois toque em <b>Tentar novamente</b>.</li>
-                    </ul>
-                  </>
-                ) : (
-                  <strong>Não conseguimos obter ou enviar sua localização. Verifique o GPS e a internet e tente de novo.</strong>
-                )}
-              </div>
-            )}
-
-            {estado === "erro" ? (
-              <button type="button" className="loc-btn" onClick={capturar}>
-                Tentar novamente
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="loc-btn"
-                onClick={capturar}
-                disabled={estado === "buscando" || estado === "enviando"}
-              >
-                📍 Enviar minha localização ao motoboy
-              </button>
-            )}
-          </>
+          <p className="loc-sub">Envie o ponto exato onde vai receber o pedido.</p>
         )}
-      </div>
+
+        <div className={`loc-gps ${gps.status}`} role="status">
+          {gps.status === "buscando" && "Obtendo sua localização..."}
+          {gps.status === "ok" && "📍 Localização capturada"}
+          {gps.status === "erro" &&
+            (gps.bloqueado
+              ? "Localização bloqueada. Toque no cadeado ao lado do endereço do site, permita Localização e ligue o GPS."
+              : "Não conseguimos pegar o GPS.")}
+        </div>
+        {gps.status !== "buscando" && (
+          <button type="button" className="loc-btn loc-btn-sec loc-btn-gps" onClick={capturar} disabled={enviando}>
+            Pegar minha localização de novo
+          </button>
+        )}
+
+        {podeEditar && (
+          <div className="loc-campos">
+            <label>
+              Rua / Bairro
+              <input value={form.endereco} onChange={campo("endereco")} maxLength={200} placeholder="Se não souber, deixe em branco" />
+            </label>
+            <div className="loc-numero">
+              <label>
+                Número da casa
+                <input value={form.semNumero ? "S/N" : form.numero} onChange={campo("numero")} disabled={form.semNumero} maxLength={20} />
+              </label>
+              <label className="loc-sn">
+                <input type="checkbox" checked={form.semNumero} onChange={campo("semNumero")} />
+                S/N
+              </label>
+            </div>
+            <label>
+              Ponto de referência (opcional)
+              <input value={form.referencia} onChange={campo("referencia")} maxLength={200} placeholder="Portão azul, perto do mercado" />
+            </label>
+          </div>
+        )}
+
+        {erro && <div className="loc-erro" role="alert">{erro}</div>}
+
+        <button type="submit" className="loc-btn" disabled={!podeEnviar}>
+          {enviando ? "Enviando..." : "Confirmar para o motoboy"}
+        </button>
+        {faltaNumero && <p className="loc-dica">Informe o número ou marque S/N.</p>}
+      </form>
     </div>
   );
 }
@@ -434,7 +487,7 @@ function Localizacao() {
 
   if (token) return <LocalizacaoToken token={token} />;
 
-  if (id_pedido) return <LocalizacaoPedido id_pedido={id_pedido} />;
+  if (id_pedido) return <LocalizacaoPedido id_pedido={id_pedido} chave={searchParams.get("k") || ""} />;
 
   // /localizacao sem id e sem token
   return (

@@ -174,3 +174,18 @@
 @keyframes loc-spin {
   to { transform: rotate(360deg); }
 }
+
+/* ---------- link do pedido: GPS e campos ---------- */
+.loc-gps { padding: 12px; border-radius: 12px; background: #f1f5f9; color: #374151; font-weight: 600; font-size: 0.95rem; }
+.loc-gps.ok { background: #ecfdf5; color: #047857; }
+.loc-gps.erro { background: #fff7ed; color: #7c2d12; }
+.loc-btn-gps { margin-top: 8px; padding: 10px; font-size: 0.9rem; border-width: 1px; }
+.loc-campos { text-align: left; margin-bottom: 16px; }
+.loc-campos label { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-size: 0.9rem; font-weight: 600; color: #374151; }
+.loc-campos input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; padding: 13px 12px; border: 1px solid #d1d5db; border-radius: 12px; font-size: 1rem; }
+.loc-numero { display: flex; gap: 10px; align-items: flex-end; }
+.loc-numero > label:first-child { flex: 1; min-width: 0; }
+.loc-campos .loc-sn { flex-direction: row; align-items: center; gap: 8px; padding: 13px 12px; border: 1px solid #d1d5db; border-radius: 12px; }
+.loc-sn input { width: 20px; height: 20px; margin: 0; accent-color: #E84F3D; }
+.loc-card .loc-erro { margin-top: 12px; }
+.loc-card .loc-dica { margin-top: 10px; }

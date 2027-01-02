@@ -1,5 +1,7 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import api from "../../services/api.js";
 import "./rastrear.css";
 
@@ -68,6 +70,15 @@ function indiceStatus(status) {
 
 const ROTULOS = ["", "Muito ruim", "Ruim", "Regular", "Muito bom", "Excelente"];
 
+const MOTIVOS = ["⏱️ Demorou muito", "🍔 Lanche frio ou errado", "🛵 Problema na entrega"];
+const OUTRO = "✏️ Outro";
+
+// Tira o motivo rápido do começo do texto, preservando o que o cliente digitou
+function semMotivo(texto) {
+  const motivo = MOTIVOS.find((m) => texto.startsWith(m));
+  return motivo ? texto.slice(motivo.length).replace(/^[\s.,:;-]+/, "") : texto;
+}
+
 // Ajuste a chave se o cardápio salvar o session_id do aparelho com outro nome
 function lerSessionId() {
   try {
@@ -85,6 +96,33 @@ function CardAvaliacao({ idPedido }) {
   const [comentario, setComentario] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
+
+  const [outro, setOutro] = useState(false);
+  const textoRef = useRef(null);
+  const notaBaixa = estrelas > 0 && estrelas <= 3;
+
+  function escolherEstrelas(n) {
+    setEstrelas(n);
+    // Nota boa: o motivo de reclamação não pode ir junto (4 e 5 aparecem no cardápio)
+    if (n >= 4) {
+      setComentario(semMotivo);
+      setOutro(false);
+    }
+  }
+
+  function escolherMotivo(motivo) {
+    setOutro(false);
+    setComentario((atual) => {
+      const resto = semMotivo(atual);
+      return (resto ? `${motivo}. ${resto}` : motivo).slice(0, 1000);
+    });
+  }
+
+  function escolherOutro() {
+    setOutro(true);
+    setComentario(semMotivo);
+    textoRef.current?.focus();
+  }
 
   const consultar = useCallback(async () => {
     try {
@@ -156,7 +194,7 @@ function CardAvaliacao({ idPedido }) {
             key={n}
             type="button"
             className={`avaliacao-estrela ${n <= estrelas ? "is-on" : ""}`}
-            onClick={() => setEstrelas(n)}
+            onClick={() => escolherEstrelas(n)}
             aria-label={`${n} ${n === 1 ? "estrela" : "estrelas"}`}
             aria-pressed={n === estrelas}
           >
@@ -165,7 +203,31 @@ function CardAvaliacao({ idPedido }) {
         ))}
       </div>
       <div className="avaliacao-rotulo">{ROTULOS[estrelas] || "Toque nas estrelas"}</div>
+      {notaBaixa && (
+        <div className="avaliacao-motivos" role="group" aria-label="O que aconteceu?">
+          {MOTIVOS.map((motivo) => (
+            <button
+              key={motivo}
+              type="button"
+              className={`avaliacao-motivo ${comentario.startsWith(motivo) ? "is-on" : ""}`}
+              aria-pressed={comentario.startsWith(motivo)}
+              onClick={() => escolherMotivo(motivo)}
+            >
+              {motivo}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={`avaliacao-motivo ${outro ? "is-on" : ""}`}
+            aria-pressed={outro}
+            onClick={escolherOutro}
+          >
+            {OUTRO}
+          </button>
+        </div>
+      )}
       <textarea
+        ref={textoRef}
         className="avaliacao-texto"
         rows={3}
         maxLength={1000}
@@ -184,6 +246,101 @@ function CardAvaliacao({ idPedido }) {
       </button>
     </section>
   );
+}
+
+// O backend pode mandar número ou texto; vazio e 0,0 não viram pino
+function ponto(lat, lng) {
+  if (lat == null || lng == null || lat === "" || lng === "") return null;
+  const p = [Number(lat), Number(lng)];
+  return p.every(Number.isFinite) && (p[0] || p[1]) ? p : null;
+}
+
+function icone(emoji, classe = "") {
+  return L.divIcon({
+    className: "mapa-pino-base",
+    html: `<span class="mapa-pino ${classe}">${emoji}</span>`,
+    iconSize: [38, 38],
+    iconAnchor: [19, 19],
+  });
+}
+
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
+
+function MapaEntrega({ loja, casa, moto }) {
+  const divRef = useRef(null);
+  const mapaRef = useRef(null);
+  const marcadores = useRef({});
+  const animacao = useRef(0);
+  const enquadrados = useRef("");
+
+  // Cria o mapa uma vez só
+  useEffect(() => {
+    const mapa = L.map(divRef.current).setView([-23.81, -47.71], 14);
+    const camada = (nome) =>
+      L.tileLayer(`${ESRI}/${nome}/MapServer/tile/{z}/{y}/{x}`, {
+        maxZoom: 19,
+        attribution: "Tiles &copy; Esri",
+      });
+    const satelite = L.layerGroup([
+      camada("World_Imagery"),
+      camada("Reference/World_Transportation"),
+      camada("Reference/World_Boundaries_and_Places"),
+    ]).addTo(mapa);
+    L.control.layers({ "Satélite": satelite, "Ruas": camada("World_Street_Map") }).addTo(mapa);
+    mapaRef.current = mapa;
+
+    return () => {
+      cancelAnimationFrame(animacao.current);
+      mapa.remove();
+      marcadores.current = {};
+      enquadrados.current = "";
+    };
+  }, []);
+
+  // Atualiza os pinos a cada consulta, sem recriar o mapa
+  useEffect(() => {
+    const mapa = mapaRef.current;
+    const m = marcadores.current;
+
+    const fixo = (chave, pos, emoji, titulo) => {
+      if (!pos) return;
+      if (m[chave]) m[chave].setLatLng(pos);
+      else m[chave] = L.marker(pos, { icon: icone(emoji), title: titulo }).addTo(mapa);
+    };
+    fixo("loja", loja, "🏪", "Loja");
+    fixo("casa", casa, "🏠", "Seu endereço");
+
+    if (moto && !m.moto) {
+      m.moto = L.marker(moto, {
+        icon: icone("🛵", "is-moto"),
+        title: "Entregador",
+        zIndexOffset: 1000,
+      }).addTo(mapa);
+    } else if (moto) {
+      // Desliza da posição antiga até a nova
+      cancelAnimationFrame(animacao.current);
+      const de = m.moto.getLatLng();
+      const inicio = performance.now();
+      const passo = (agora) => {
+        const t = Math.max(0, Math.min((agora - inicio) / 1500, 1));
+        m.moto.setLatLng([de.lat + (moto[0] - de.lat) * t, de.lng + (moto[1] - de.lng) * t]);
+        if (t < 1) animacao.current = requestAnimationFrame(passo);
+      };
+      animacao.current = requestAnimationFrame(passo);
+    }
+
+    // Reenquadra só quando surge um pino novo; depois respeita o zoom do cliente
+    const pontos = [loja, casa, moto].filter(Boolean);
+    const quais = [!!loja, !!casa, !!moto].join();
+    if (pontos.length && enquadrados.current !== quais) {
+      enquadrados.current = quais;
+      mapa.fitBounds(pontos, { padding: [40, 40], maxZoom: 17 });
+    } else if (moto && !mapa.getBounds().contains(moto)) {
+      mapa.panTo(moto);
+    }
+  }, [loja?.[0], loja?.[1], casa?.[0], casa?.[1], moto?.[0], moto?.[1]]);
+
+  return <div ref={divRef} className="mapa-entrega" />;
 }
 
 function Rastrear() {
@@ -214,7 +371,15 @@ function Rastrear() {
     buscarRastreio();
     if (dados?.expirado || dados?.status === "F") return undefined;
     const timer = setInterval(buscarRastreio, 6000);
-    return () => clearInterval(timer);
+    // Celular congela o timer em segundo plano: atualiza assim que o cliente volta
+    const aoVoltar = () => {
+      if (document.visibilityState === "visible") buscarRastreio();
+    };
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", aoVoltar);
+    };
   }, [buscarRastreio, dados?.expirado, dados?.status]);
 
   if (carregando) {
@@ -266,6 +431,15 @@ function Rastrear() {
   const etapaAtual = etapas[etapaAtualIdx] || etapas[0];
   const finalizado = dados?.status === "F";
 
+  // Nomes que o GET /pedidos/publico/:id/rastrear precisa devolver
+  const loja = ponto(dados?.loja_lat, dados?.loja_lng);
+  const casa = ponto(dados?.destino_lat, dados?.destino_lng);
+  const moto = ponto(dados?.motoboy_lat, dados?.motoboy_lng);
+  // Mesmo limite do backend (RASTREIO_POSICAO_VELHA_SEG = 3 min)
+  const semSinal =
+    !!dados?.motoboy_atualizado_em && Date.now() - Date.parse(dados.motoboy_atualizado_em) > 180000;
+  const mostrarMapa = dados?.status === "E" && !retirada && (loja || casa || moto);
+
   return (
     <div className="correios-page">
       <div className="correios-wrapper">
@@ -308,6 +482,22 @@ function Rastrear() {
           <div className="correios-alerta">
             🛵 O entregador está fazendo uma parada próxima antes de chegar no seu endereço.
           </div>
+        )}
+
+        {mostrarMapa && (
+          <section className="correios-card">
+            <h3>Entregador no mapa</h3>
+            <MapaEntrega loja={loja} casa={casa} moto={moto} />
+            <p className="mapa-aviso" role="status">
+              {erro
+                ? "Sem conexão. Mostrando a última posição recebida."
+                : moto && semSinal
+                  ? "GPS do entregador sem sinal há alguns minutos. Mostrando a última posição."
+                  : moto
+                    ? "A posição é atualizada automaticamente."
+                  : "Aguardando o sinal de GPS do entregador."}
+            </p>
+          </section>
         )}
 
         {/* Linha do tempo estilo Correios */}

@@ -427,3 +427,41 @@
 .rastrear-estado-tela .avaliacao-erro { color: #b91c1c; margin: 8px 0 0; }
 .avaliacao-comentario { margin: 10px 0 0; color: #4b5563; overflow-wrap: anywhere; }
 .rastrear-estado-tela .avaliacao-comentario { margin: 10px 0 0; }
+/* Motivos rápidos (nota 1 a 3) */
+.avaliacao-motivos { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 12px; }
+
+.avaliacao-motivo {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  background: #fff;
+  color: #374151;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.avaliacao-motivo.is-on { background: #fef2f2; border-color: #e84f3d; color: #b91c1c; }
+
+/* Mapa ao vivo */
+.mapa-entrega { height: 300px; border-radius: 14px; overflow: hidden; isolation: isolate; }
+.mapa-aviso { margin: 10px 0 0; font-size: 0.82rem; color: #6b7280; }
+.mapa-pino-base { background: none; border: none; }
+
+.mapa-pino {
+  width: 38px;
+  height: 38px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #111827;
+  font-size: 19px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+.mapa-pino.is-moto { border: 3px solid #e84f3d; }
